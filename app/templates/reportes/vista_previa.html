@@ -270,6 +270,20 @@
             display: block !important;
             visibility: visible !important;
         }
+
+        body.has-print-consolidated .report-paper {
+            display: none !important;
+        }
+
+        #print-consolidated-sheet {
+            display: block !important;
+            width: 100% !important;
+            background: #ffffff !important;
+        }
+    }
+
+    #print-consolidated-sheet {
+        display: none;
     }
 </style>
 {% endblock %}
@@ -336,7 +350,68 @@
         });
     }
 
+    function _prepararImpresionContinua() {
+        const actaPages = document.querySelectorAll('.report-body .acta-page');
+        if (actaPages.length <= 1) return;
+
+        _limpiarImpresionContinua();
+
+        const firstPage = actaPages[0];
+        const lastPage = actaPages[actaPages.length - 1];
+        const printContainer = document.createElement('div');
+        printContainer.id = 'print-consolidated-sheet';
+
+        const header = firstPage.querySelector('.report-header');
+        if (header) printContainer.appendChild(header.cloneNode(true));
+
+        const infoGrid = firstPage.querySelector('.info-grid');
+        if (infoGrid) printContainer.appendChild(infoGrid.cloneNode(true));
+
+        const firstTable = firstPage.querySelector('table.data-table');
+        if (firstTable) {
+            const mergedTable = firstTable.cloneNode(false);
+            const thead = firstTable.querySelector('thead');
+            if (thead) mergedTable.appendChild(thead.cloneNode(true));
+
+            const mergedBody = document.createElement('tbody');
+            actaPages.forEach(page => {
+                page.querySelectorAll('table.data-table tbody tr').forEach(tr => {
+                    mergedBody.appendChild(tr.cloneNode(true));
+                });
+            });
+            mergedTable.appendChild(mergedBody);
+            printContainer.appendChild(mergedTable);
+        }
+
+        const summary = lastPage.querySelector('.summary-container');
+        if (summary) printContainer.appendChild(summary.cloneNode(true));
+
+        const footer = lastPage.querySelector('.footer');
+        if (footer) {
+            const footerClone = footer.cloneNode(true);
+            const rightCell = footerClone.querySelector('div:last-child');
+            if (rightCell) rightCell.textContent = '';
+            printContainer.appendChild(footerClone);
+        }
+
+        const wrapper = document.querySelector('.preview-wrapper');
+        if (wrapper) {
+            wrapper.appendChild(printContainer);
+            document.body.classList.add('has-print-consolidated');
+        }
+    }
+
+    function _limpiarImpresionContinua() {
+        document.body.classList.remove('has-print-consolidated');
+        const existing = document.getElementById('print-consolidated-sheet');
+        if (existing) existing.remove();
+    }
+
+    window.addEventListener('beforeprint', _prepararImpresionContinua);
+    window.addEventListener('afterprint', _limpiarImpresionContinua);
+
     function imprimirFormal() {
+        _prepararImpresionContinua();
         window.print();
     }
 </script>

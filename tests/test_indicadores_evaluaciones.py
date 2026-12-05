@@ -430,6 +430,15 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         self.assertIn('size: A4 landscape;', body)
         self.assertIn('Página 1 de 2', body)
         self.assertIn('Página 2 de 2', body)
+        self.assertIn('_prepararImpresionContinua', body)
+
+        # Verificar que en modo PDF (para_pdf=True) se aprovecha toda la hoja (22 filas en página 1)
+        paginas_pdf_28 = ReportGenerator._paginar_consolidado(list(range(28)), para_pdf=True)
+        self.assertEqual([len(p) for p in paginas_pdf_28], [22, 6])
+        paginas_pdf_16 = ReportGenerator._paginar_consolidado(list(range(16)), para_pdf=True)
+        self.assertEqual([len(p) for p in paginas_pdf_16], [16])
+        paginas_pdf_50 = ReportGenerator._paginar_consolidado(list(range(50)), para_pdf=True)
+        self.assertEqual([len(p) for p in paginas_pdf_50], [22, 25, 3])
 
     def test_filtros_tiempo_real_evaluaciones(self):
         """Verifica el endpoint /evaluaciones/buscar con todos los filtros y la carga ordenada de Tom Select"""

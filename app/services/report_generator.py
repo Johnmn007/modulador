@@ -272,7 +272,7 @@ class ReportGenerator:
             'meses': meses_data
         }
 
-    def generar_reporte_notas_curso(self, curso_id, redondear=False):
+    def generar_reporte_notas_curso(self, curso_id, redondear=False, para_pdf=False):
         """Genera acta oficial consolidada de calificaciones para un curso organizada por Indicadores de Logro"""
         curso = Curso.query.get_or_404(curso_id)
         config = cargar_configuracion()
@@ -444,7 +444,7 @@ class ReportGenerator:
             'nota_minima_aprobatoria': nota_minima
         }
         
-        paginas = self._paginar_consolidado(consolidado)
+        paginas = self._paginar_consolidado(consolidado, para_pdf=para_pdf)
 
         html_content = render_template(
             'reportes/notas_curso_pdf.html',
@@ -456,6 +456,7 @@ class ReportGenerator:
             estadisticas=estadisticas,
             config=config,
             redondear=redondear,
+            para_pdf=para_pdf,
             fecha_generacion=datetime.now().strftime('%d/%m/%Y %H:%M')
         )
         
@@ -476,24 +477,32 @@ class ReportGenerator:
         return int(Decimal(f"{float(valor):.2f}").quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
     @staticmethod
-    def _paginar_consolidado(consolidado):
-        """Divide la lista de estudiantes en páginas A4 horizontales evitando desbordes en vista web, impresión y PDF."""
+    def _paginar_consolidado(consolidado, para_pdf=False):
+        """
+        Divide la lista de estudiantes en páginas A4 horizontales:
+        - Vista Web (para_pdf=False): 16 en primera hoja, 18 intermedias, 14 en última (12 en hoja única).
+        - PDF (para_pdf=True): 22 en primera hoja, 25 intermedias, 19 en última (16 en hoja única)
+          para llenar toda la altura útil de la hoja horizontal antes de pasar a la siguiente.
+        """
         if not consolidado:
             return [[]]
 
+        single_limit = 16 if para_pdf else 12
+        first_max = 22 if para_pdf else 16
+        mid_max = 25 if para_pdf else 18
+        last_max = 19 if para_pdf else 14
+
         total = len(consolidado)
-        if total <= 12:
+        if total <= single_limit:
             return [consolidado]
 
         paginas = []
-        # Primera hoja: incluye ficha del curso; dejamos espacio para resumen/firmas en una segunda hoja si total <= 16
-        first_limit = 16 if total > 16 else 12
+        first_limit = first_max if total > first_max else single_limit
         paginas.append(consolidado[:first_limit])
         rest = consolidado[first_limit:]
 
-        # Hojas intermedias: hasta 18 estudiantes; la última hoja admite hasta 14 junto al resumen y firmas
-        while len(rest) > 14:
-            chunk_size = 14 if len(rest) <= 18 else 18
+        while len(rest) > last_max:
+            chunk_size = last_max if len(rest) <= mid_max else mid_max
             paginas.append(rest[:chunk_size])
             rest = rest[chunk_size:]
 

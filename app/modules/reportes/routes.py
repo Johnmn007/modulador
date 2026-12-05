@@ -470,7 +470,9 @@ def generar_notas_curso():
         
         redondear = _parse_redondear_flag()
         generator = ReportGenerator()
-        resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+        resultado = generator.generar_reporte_notas_curso(
+            curso_id, redondear=redondear, para_pdf=(formato == 'pdf')
+        )
         
         reporte = Reporte(
             tipo_reporte='CURSO_NOTAS',
@@ -557,7 +559,7 @@ def descargar_pdf_curso(curso_id):
 
         redondear = _parse_redondear_flag()
         generator = ReportGenerator()
-        resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+        resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear, para_pdf=True)
         return _enviar_pdf_notas_curso(generator, resultado, redondear=redondear)
     except Exception as e:
         app_logger.error(f"Error descargando PDF de notas de curso {curso_id}: {str(e)}")
@@ -674,7 +676,7 @@ def descargar(reporte_id):
                 try:
                     redondear = _parse_redondear_flag()
                     generator = ReportGenerator()
-                    resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+                    resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear, para_pdf=True)
                     return _enviar_pdf_notas_curso(generator, resultado, redondear=redondear)
                 except Exception as e:
                     app_logger.error(f"Error generando PDF para reporte {reporte_id}: {str(e)}")

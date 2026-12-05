@@ -290,6 +290,28 @@
             break-after: auto;
         }
 
+        .is-pdf .report-header {
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+        }
+
+        .is-pdf .info-grid {
+            margin-bottom: 10px;
+        }
+
+        .is-pdf .info-col {
+            padding: 4px 8px;
+        }
+
+        .is-pdf .data-table {
+            margin-bottom: 8px;
+        }
+
+        .is-pdf .footer {
+            margin-top: 8px;
+            padding-top: 4px;
+        }
+
         @media print {
             .table-responsive-sheet {
                 overflow: visible !important;
@@ -297,7 +319,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{{ 'is-pdf' if para_pdf else '' }}">
 
     {% set lista_paginas = paginas if paginas is defined else [consolidado] %}
     {% set total_paginas = lista_paginas|length %}
