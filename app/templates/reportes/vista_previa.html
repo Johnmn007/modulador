@@ -304,6 +304,21 @@
         el.textContent = redondear ? el.dataset.redondeado : el.dataset.decimal;
     }
 
+    function _aplicarCondicionBadge(el, cond) {
+        if (!el || !cond) return;
+        el.classList.remove('badge-aprobado', 'badge-desaprobado', 'badge-dpi');
+        if (cond === 'APROBADO') {
+            el.classList.add('badge-aprobado');
+            el.textContent = 'Aprobado';
+        } else if (cond === 'DPI') {
+            el.classList.add('badge-dpi');
+            el.textContent = 'DPI (>30%)';
+        } else {
+            el.classList.add('badge-desaprobado');
+            el.textContent = 'Desaprobado';
+        }
+    }
+
     function toggleRedondeo() {
         redondeadoActivo = !redondeadoActivo;
 
@@ -311,9 +326,21 @@
         if (!promNodes.length) {
             promNodes = document.querySelectorAll('.data-table tbody tr td:nth-last-child(3) span');
         }
-        promNodes.forEach(el => _aplicarValorRedondeo(el, redondeadoActivo));
+        promNodes.forEach(el => {
+            _aplicarValorRedondeo(el, redondeadoActivo);
+            const flag = redondeadoActivo ? el.dataset.aprobadoRedondeado : el.dataset.aprobadoDecimal;
+            if (flag === '1' || flag === '0') {
+                el.classList.toggle('nota-aprobada', flag === '1');
+                el.classList.toggle('nota-desaprobada', flag === '0');
+            }
+        });
 
-        document.querySelectorAll('.stat-prom-aula, .stat-nota-max, .stat-nota-min')
+        document.querySelectorAll('.condicion-badge').forEach(el => {
+            const cond = redondeadoActivo ? el.dataset.condRedondeado : el.dataset.condDecimal;
+            _aplicarCondicionBadge(el, cond);
+        });
+
+        document.querySelectorAll('.stat-prom-aula, .stat-nota-max, .stat-nota-min, .stat-aprobados, .stat-desaprobados')
             .forEach(el => _aplicarValorRedondeo(el, redondeadoActivo));
 
         document.querySelectorAll('.modo-redondeo-badge').forEach(el => {

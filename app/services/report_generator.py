@@ -337,6 +337,8 @@ class ReportGenerator:
         promedios_validos = []
         aprobados_count = 0
         desaprobados_count = 0
+        aprobados_red_count = 0
+        desaprobados_red_count = 0
         dpi_count = 0
         
         for idx, ins in enumerate(inscripciones, 1):
@@ -387,19 +389,30 @@ class ReportGenerator:
             else:
                 promedio_final = 0.0
             
+            promedio_redondeado = self._redondear_nota(promedio_final)
             faltas = inasistencias_dict.get(ins.id, 0)
             es_dpi = (faltas > max_faltas) if (max_faltas is not None and curso.total_sesiones_programadas > 0) else False
             
             if es_dpi:
                 condicion = 'DPI'
+                condicion_redondeada = 'DPI'
                 dpi_count += 1
                 desaprobados_count += 1
-            elif promedio_final >= nota_minima:
-                condicion = 'APROBADO'
-                aprobados_count += 1
+                desaprobados_red_count += 1
             else:
-                condicion = 'DESAPROBADO'
-                desaprobados_count += 1
+                if promedio_final >= nota_minima:
+                    condicion = 'APROBADO'
+                    aprobados_count += 1
+                else:
+                    condicion = 'DESAPROBADO'
+                    desaprobados_count += 1
+
+                if promedio_redondeado >= nota_minima:
+                    condicion_redondeada = 'APROBADO'
+                    aprobados_red_count += 1
+                else:
+                    condicion_redondeada = 'DESAPROBADO'
+                    desaprobados_red_count += 1
                 
             promedios_validos.append(promedio_final)
             
@@ -411,10 +424,11 @@ class ReportGenerator:
                 'notas': notas_list,
                 'bloques_il': bloques_il,
                 'promedio': promedio_final,
-                'promedio_redondeado': self._redondear_nota(promedio_final),
+                'promedio_redondeado': promedio_redondeado,
                 'faltas': faltas,
                 'max_faltas': max_faltas,
-                'condicion': condicion
+                'condicion': condicion,
+                'condicion_redondeada': condicion_redondeada
             })
             
         total_estudiantes = len(inscripciones)
@@ -427,14 +441,20 @@ class ReportGenerator:
         nota_minima_redondeada = min(promedios_redondeados) if promedios_redondeados else 0
         porcentaje_aprobados = round((aprobados_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
         porcentaje_desaprobados = round((desaprobados_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
+        porcentaje_aprobados_red = round((aprobados_red_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
+        porcentaje_desaprobados_red = round((desaprobados_red_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
         
         estadisticas = {
             'total_estudiantes': total_estudiantes,
             'aprobados': aprobados_count,
             'desaprobados': desaprobados_count,
+            'aprobados_redondeados': aprobados_red_count,
+            'desaprobados_redondeados': desaprobados_red_count,
             'dpi': dpi_count,
             'porcentaje_aprobados': porcentaje_aprobados,
             'porcentaje_desaprobados': porcentaje_desaprobados,
+            'porcentaje_aprobados_redondeados': porcentaje_aprobados_red,
+            'porcentaje_desaprobados_redondeados': porcentaje_desaprobados_red,
             'promedio_aula': promedio_aula,
             'promedio_aula_redondeado': promedio_aula_redondeado,
             'nota_maxima': nota_maxima,
@@ -835,16 +855,21 @@ class ReportGenerator:
                 # Promedio Final
                 cell_pf = ws.cell(current_row, col_prom_final)
                 pf_raw = float(item['promedio'])
+                pf_red = item.get('promedio_redondeado')
+                if pf_red is None:
+                    pf_red = self._redondear_nota(pf_raw)
+                cond_text = (
+                    item.get('condicion_redondeada')
+                    or ('DPI' if item['condicion'] == 'DPI' else ('APROBADO' if pf_red >= nota_minima else 'DESAPROBADO'))
+                    if redondear else item['condicion']
+                )
                 if redondear:
-                    pf_val = item.get('promedio_redondeado')
-                    if pf_val is None:
-                        pf_val = self._redondear_nota(pf_raw)
-                    cell_pf.value = int(pf_val)
+                    cell_pf.value = int(pf_red)
                     cell_pf.number_format = '0'
                 else:
                     cell_pf.value = pf_raw
                     cell_pf.number_format = '0.0'
-                if pf_raw >= nota_minima and item['condicion'] != 'DPI':
+                if cond_text == 'APROBADO':
                     cell_pf.font = f_final_aprobado
                 else:
                     cell_pf.font = f_final_desaprobado
@@ -865,7 +890,6 @@ class ReportGenerator:
 
                 # Condición con Badge
                 cell_cond = ws.cell(current_row, col_condicion)
-                cond_text = item['condicion']
                 if cond_text == 'APROBADO':
                     cell_cond.value = "Aprobado"
                     cell_cond.fill = fill_badge_aprobado
@@ -950,7 +974,9 @@ class ReportGenerator:
         ws.cell(current_row, 2).fill = fill_even
         ws.cell(current_row, 2).border = border_thin
 
-        ws.cell(current_row, 3, f"{estadisticas.get('aprobados', 0)} ({estadisticas.get('porcentaje_aprobados', 0):.1f}%)").font = f_aprobado
+        aprob_cnt = estadisticas.get('aprobados_redondeados', estadisticas.get('aprobados', 0)) if redondear else estadisticas.get('aprobados', 0)
+        aprob_pct = estadisticas.get('porcentaje_aprobados_redondeados', estadisticas.get('porcentaje_aprobados', 0)) if redondear else estadisticas.get('porcentaje_aprobados', 0)
+        ws.cell(current_row, 3, f"{aprob_cnt} ({aprob_pct:.1f}%)").font = f_aprobado
         ws.cell(current_row, 3).alignment = align_center
         ws.cell(current_row, 3).fill = fill_even
         ws.cell(current_row, 3).border = border_thin
@@ -961,7 +987,9 @@ class ReportGenerator:
         ws.cell(current_row, 4).fill = fill_even
         ws.cell(current_row, 4).border = border_thin
 
-        ws.cell(current_row, 5, f"{estadisticas.get('desaprobados', 0)} ({estadisticas.get('porcentaje_desaprobados', 0):.1f}%)").font = f_desaprobado
+        desap_cnt = estadisticas.get('desaprobados_redondeados', estadisticas.get('desaprobados', 0)) if redondear else estadisticas.get('desaprobados', 0)
+        desap_pct = estadisticas.get('porcentaje_desaprobados_redondeados', estadisticas.get('porcentaje_desaprobados', 0)) if redondear else estadisticas.get('porcentaje_desaprobados', 0)
+        ws.cell(current_row, 5, f"{desap_cnt} ({desap_pct:.1f}%)").font = f_desaprobado
         ws.cell(current_row, 5).alignment = align_center
         ws.cell(current_row, 5).fill = fill_even
         ws.cell(current_row, 5).border = border_thin
@@ -1273,9 +1301,15 @@ class ReportGenerator:
                     c_idx += 1
 
                 pf_raw = float(item['promedio'])
-                pf_display = str(item.get('promedio_redondeado', self._redondear_nota(pf_raw))) if redondear else f"{pf_raw:.1f}"
+                pf_red = item.get('promedio_redondeado', self._redondear_nota(pf_raw))
+                cond = (
+                    item.get('condicion_redondeada')
+                    or ('DPI' if item['condicion'] == 'DPI' else ('APROBADO' if pf_red >= nota_minima else 'DESAPROBADO'))
+                    if redondear else item['condicion']
+                )
+                pf_display = str(pf_red) if redondear else f"{pf_raw:.1f}"
                 row_cells.append(pf_display)
-                pf_color = "#15803D" if (pf_raw >= nota_minima and item['condicion'] != 'DPI') else "#B91C1C"
+                pf_color = "#15803D" if cond == 'APROBADO' else "#B91C1C"
                 tbl_cmds.append(('BACKGROUND', (col_pf, r_offset), (col_pf, r_offset), colors.HexColor("#F1F5F9")))
                 tbl_cmds.append(('TEXTCOLOR', (col_pf, r_offset), (col_pf, r_offset), colors.HexColor(pf_color)))
                 tbl_cmds.append(('FONTNAME', (col_pf, r_offset), (col_pf, r_offset), 'Helvetica-Bold'))
@@ -1285,7 +1319,6 @@ class ReportGenerator:
                     tbl_cmds.append(('TEXTCOLOR', (col_faltas, r_offset), (col_faltas, r_offset), colors.HexColor("#B91C1C")))
                     tbl_cmds.append(('FONTNAME', (col_faltas, r_offset), (col_faltas, r_offset), 'Helvetica-Bold'))
 
-                cond = item['condicion']
                 if cond == 'APROBADO':
                     row_cells.append("APROBADO")
                     tbl_cmds.append(('BACKGROUND', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#DCFCE7")))
@@ -1332,6 +1365,11 @@ class ReportGenerator:
             if redondear else f"{float(estadisticas.get('nota_minima', 0)):.1f}"
         )
 
+        aprob_pdf = estadisticas.get('aprobados_redondeados', estadisticas.get('aprobados', 0)) if redondear else estadisticas.get('aprobados', 0)
+        aprob_pct_pdf = estadisticas.get('porcentaje_aprobados_redondeados', estadisticas.get('porcentaje_aprobados', 0)) if redondear else estadisticas.get('porcentaje_aprobados', 0)
+        desap_pdf = estadisticas.get('desaprobados_redondeados', estadisticas.get('desaprobados', 0)) if redondear else estadisticas.get('desaprobados', 0)
+        desap_pct_pdf = estadisticas.get('porcentaje_desaprobados_redondeados', estadisticas.get('porcentaje_desaprobados', 0)) if redondear else estadisticas.get('porcentaje_desaprobados', 0)
+
         stats_w = usable_width * 0.58
         stats_tbl = Table([
             [Paragraph("<b>RESUMEN ESTADÍSTICO DEL RENDIMIENTO ACADÉMICO</b>", st_stats), "", "", ""],
@@ -1342,8 +1380,8 @@ class ReportGenerator:
                 Paragraph(f"<b>Nota Mínima:</b> {n_min_disp}", st_stats),
             ],
             [
-                Paragraph(f"<b>Aprobados:</b> <font color='#15803D'><b>{estadisticas.get('aprobados', 0)} ({estadisticas.get('porcentaje_aprobados', 0):.1f}%)</b></font>", st_stats),
-                Paragraph(f"<b>Desaprobados:</b> <font color='#B91C1C'><b>{estadisticas.get('desaprobados', 0)} ({estadisticas.get('porcentaje_desaprobados', 0):.1f}%)</b></font>", st_stats),
+                Paragraph(f"<b>Aprobados:</b> <font color='#15803D'><b>{aprob_pdf} ({aprob_pct_pdf:.1f}%)</b></font>", st_stats),
+                Paragraph(f"<b>Desaprobados:</b> <font color='#B91C1C'><b>{desap_pdf} ({desap_pct_pdf:.1f}%)</b></font>", st_stats),
                 Paragraph(f"<b>Retirados DPI (&gt;30%):</b> <font color='#B91C1C'><b>{estadisticas.get('dpi', 0)}</b></font>", st_stats),
                 "",
             ],

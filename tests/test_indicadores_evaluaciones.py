@@ -528,8 +528,16 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         resultado = rep.generar_reporte_notas_curso(self.curso.id)
         self.assertEqual(resultado['consolidado'][0]['promedio'], 12.5)
         self.assertEqual(resultado['consolidado'][0]['promedio_redondeado'], 13)
+        self.assertEqual(resultado['consolidado'][0]['condicion'], 'DESAPROBADO')
+        self.assertEqual(resultado['consolidado'][0]['condicion_redondeada'], 'APROBADO')
+        self.assertEqual(resultado['estadisticas']['aprobados'], 0)
+        self.assertEqual(resultado['estadisticas']['aprobados_redondeados'], 1)
         self.assertIn('data-decimal="12.5"', resultado['html'])
         self.assertIn('data-redondeado="13"', resultado['html'])
+        self.assertIn('data-cond-decimal="DESAPROBADO"', resultado['html'])
+        self.assertIn('data-cond-redondeado="APROBADO"', resultado['html'])
+        self.assertIn('data-aprobado-decimal="0"', resultado['html'])
+        self.assertIn('data-aprobado-redondeado="1"', resultado['html'])
 
         # Verificar Vista Web incluye el botón de redondeo y sincronización Excel
         resp_web = self.client.post('/reportes/notas/curso', data={
@@ -540,21 +548,23 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         web_html = resp_web.get_data(as_text=True)
         self.assertIn('id="btn-toggle-redondeo"', web_html)
         self.assertIn('toggleRedondeo()', web_html)
+        self.assertIn('_aplicarCondicionBadge', web_html)
         self.assertIn('id="btn-descargar-excel"', web_html)
         self.assertIn('data-base-url=', web_html)
 
-        # Verificar Excel con decimales (redondear=0)
+        # Verificar Excel con decimales (redondear=0): 12.5 -> Desaprobado
         resp_dec = self.client.get(f'/reportes/notas/curso/{self.curso.id}/excel?redondear=0')
         self.assertEqual(resp_dec.status_code, 200)
         wb_dec = openpyxl.load_workbook(io.BytesIO(resp_dec.data))
         ws_dec = wb_dec.active
         self.assertNotIn('PROMEDIOS REDONDEADOS', ws_dec['A2'].value)
-        # Columna Prom. Final está en la fila 10, antepenúltima columna (col_condicion - 2)
         prom_cell_dec = ws_dec.cell(row=10, column=8)
+        cond_cell_dec = ws_dec.cell(row=10, column=10)
         self.assertEqual(prom_cell_dec.value, 12.5)
         self.assertEqual(prom_cell_dec.number_format, '0.0')
+        self.assertEqual(cond_cell_dec.value, 'Desaprobado')
 
-        # Verificar Excel redondeado (redondear=1)
+        # Verificar Excel redondeado (redondear=1): 12.5 -> 13 -> Aprobado
         resp_red = self.client.get(f'/reportes/notas/curso/{self.curso.id}/excel?redondear=1')
         self.assertEqual(resp_red.status_code, 200)
         self.assertIn('_redondeado_', resp_red.headers.get('Content-Disposition', ''))
@@ -562,8 +572,12 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         ws_red = wb_red.active
         self.assertIn('PROMEDIOS REDONDEADOS', ws_red['A2'].value)
         prom_cell_red = ws_red.cell(row=10, column=8)
+        cond_cell_red = ws_red.cell(row=10, column=10)
         self.assertEqual(prom_cell_red.value, 13)
         self.assertEqual(prom_cell_red.number_format, '0')
+        self.assertEqual(cond_cell_red.value, 'Aprobado')
+        # Aprobados en estadísticas debe reflejar 1 (100.0%) (fila 15)
+        self.assertEqual(ws_red.cell(row=15, column=3).value, '1 (100.0%)')
 
     def test_descarga_pdf_acta_notas(self):
         """Verifica la descarga en PDF del acta consolidada por POST, ruta directa y Vista Web (/descargar)"""

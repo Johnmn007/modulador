@@ -435,9 +435,14 @@
                         {% endfor %}
                         <td style="background-color: #f1f5f9; font-weight: bold; font-size: 9pt;">
                             {% set prom_red = item.promedio_redondeado if item.promedio_redondeado is defined else (item.promedio|round|int) %}
-                            <span class="{% if item.promedio >= estadisticas.nota_minima_aprobatoria and item.condicion != 'DPI' %}nota-aprobada{% else %}nota-desaprobada{% endif %} prom-final-val"
+                            {% set cond_dec = item.condicion %}
+                            {% set cond_red = item.condicion_redondeada if item.condicion_redondeada is defined else ('DPI' if cond_dec == 'DPI' else ('APROBADO' if prom_red >= estadisticas.nota_minima_aprobatoria else 'DESAPROBADO')) %}
+                            {% set cond_activa = cond_red if redondear else cond_dec %}
+                            <span class="{% if cond_activa == 'APROBADO' %}nota-aprobada{% else %}nota-desaprobada{% endif %} prom-final-val"
                                   data-decimal="{{ "%.1f"|format(item.promedio) }}"
-                                  data-redondeado="{{ prom_red }}">
+                                  data-redondeado="{{ prom_red }}"
+                                  data-aprobado-decimal="{{ '1' if cond_dec == 'APROBADO' else '0' }}"
+                                  data-aprobado-redondeado="{{ '1' if cond_red == 'APROBADO' else '0' }}">
                                 {{ prom_red if redondear else "%.1f"|format(item.promedio) }}
                             </span>
                         </td>
@@ -445,12 +450,12 @@
                             {{ item.faltas }}
                         </td>
                         <td>
-                            {% if item.condicion == 'APROBADO' %}
-                                <span class="badge-condicion badge-aprobado">Aprobado</span>
-                            {% elif item.condicion == 'DPI' %}
-                                <span class="badge-condicion badge-dpi" title="Desaprobado por Inasistencia">DPI (&gt;30%)</span>
+                            {% if cond_activa == 'APROBADO' %}
+                                <span class="badge-condicion badge-aprobado condicion-badge" data-cond-decimal="{{ cond_dec }}" data-cond-redondeado="{{ cond_red }}">Aprobado</span>
+                            {% elif cond_activa == 'DPI' %}
+                                <span class="badge-condicion badge-dpi condicion-badge" data-cond-decimal="{{ cond_dec }}" data-cond-redondeado="{{ cond_red }}" title="Desaprobado por Inasistencia">DPI (&gt;30%)</span>
                             {% else %}
-                                <span class="badge-condicion badge-desaprobado">Desaprobado</span>
+                                <span class="badge-condicion badge-desaprobado condicion-badge" data-cond-decimal="{{ cond_dec }}" data-cond-redondeado="{{ cond_red }}">Desaprobado</span>
                             {% endif %}
                         </td>
                     </tr>
@@ -485,8 +490,12 @@
                         <td><strong>Nota Mínima:</strong> <span class="stat-nota-min" data-decimal="{{ "%.1f"|format(estadisticas.nota_minima) }}" data-redondeado="{{ nmin_red }}">{{ nmin_red if redondear else "%.1f"|format(estadisticas.nota_minima) }}</span></td>
                     </tr>
                     <tr>
-                        <td><strong>Aprobados:</strong> <span class="nota-aprobada">{{ estadisticas.aprobados }} ({{ estadisticas.porcentaje_aprobados }}%)</span></td>
-                        <td><strong>Desaprobados:</strong> <span class="nota-desaprobada">{{ estadisticas.desaprobados }} ({{ estadisticas.porcentaje_desaprobados }}%)</span></td>
+                        {% set aprob_dec_str = "%d (%.1f%%)"|format(estadisticas.aprobados, estadisticas.porcentaje_aprobados) %}
+                        {% set aprob_red_str = "%d (%.1f%%)"|format(estadisticas.aprobados_redondeados if estadisticas.aprobados_redondeados is defined else estadisticas.aprobados, estadisticas.porcentaje_aprobados_redondeados if estadisticas.porcentaje_aprobados_redondeados is defined else estadisticas.porcentaje_aprobados) %}
+                        {% set desap_dec_str = "%d (%.1f%%)"|format(estadisticas.desaprobados, estadisticas.porcentaje_desaprobados) %}
+                        {% set desap_red_str = "%d (%.1f%%)"|format(estadisticas.desaprobados_redondeados if estadisticas.desaprobados_redondeados is defined else estadisticas.desaprobados, estadisticas.porcentaje_desaprobados_redondeados if estadisticas.porcentaje_desaprobados_redondeados is defined else estadisticas.porcentaje_desaprobados) %}
+                        <td><strong>Aprobados:</strong> <span class="nota-aprobada stat-aprobados" data-decimal="{{ aprob_dec_str }}" data-redondeado="{{ aprob_red_str }}">{{ aprob_red_str if redondear else aprob_dec_str }}</span></td>
+                        <td><strong>Desaprobados:</strong> <span class="nota-desaprobada stat-desaprobados" data-decimal="{{ desap_dec_str }}" data-redondeado="{{ desap_red_str }}">{{ desap_red_str if redondear else desap_dec_str }}</span></td>
                         <td colspan="2"><strong>Retirados por DPI (>30% faltas):</strong> <span style="color: #b91c1c; font-weight: bold;">{{ estadisticas.dpi }}</span></td>
                     </tr>
                 </table>
