@@ -328,6 +328,7 @@ def generar_asistencia_grupal():
                              contenido=resultado['html'],
                              titulo=reporte.titulo,
                              reporte_id=reporte.id,
+                             reporte=reporte,
                              datetime=datetime)
     except Exception as e:
         db.session.rollback()
@@ -402,6 +403,23 @@ def notas_index():
         target_ciclo_id=target_ciclo_id
     )
 
+def _parse_redondear_flag():
+    val = request.args.get('redondear') or request.form.get('redondear') or '0'
+    return str(val).strip().lower() in ('1', 'true', 'si', 'yes')
+
+
+def _enviar_excel_notas_curso(generator, resultado, redondear=False):
+    excel_buffer = generator.generar_excel_notas_curso(resultado, redondear=redondear)
+    sufijo = "_redondeado" if redondear else ""
+    filename = f"consolidado_notas_{resultado['curso'].codigo_curso}{sufijo}_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    return send_file(
+        excel_buffer,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+
+
 @reportes_bp.route('/notas/curso', methods=['POST'])
 @login_required
 def generar_notas_curso():
@@ -433,14 +451,7 @@ def generar_notas_curso():
         
         if formato == 'excel':
             try:
-                excel_buffer = generator.generar_excel_notas_curso(resultado)
-                filename = f"consolidado_notas_{resultado['curso'].codigo_curso}_{datetime.now().strftime('%Y%m%d')}.xlsx"
-                return send_file(
-                    excel_buffer,
-                    as_attachment=True,
-                    download_name=filename,
-                    mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-                )
+                return _enviar_excel_notas_curso(generator, resultado, redondear=_parse_redondear_flag())
             except Exception as e:
                 app_logger.error(f"Error generando Excel de notas de curso: {str(e)}")
                 flash('Ocurrió un error al generar el archivo Excel. Mostrando vista previa web.', 'warning')
@@ -496,14 +507,7 @@ def descargar_excel_curso(curso_id):
         
         generator = ReportGenerator()
         resultado = generator.generar_reporte_notas_curso(curso_id)
-        excel_buffer = generator.generar_excel_notas_curso(resultado)
-        filename = f"consolidado_notas_{resultado['curso'].codigo_curso}_{datetime.now().strftime('%Y%m%d')}.xlsx"
-        return send_file(
-            excel_buffer,
-            as_attachment=True,
-            download_name=filename,
-            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        )
+        return _enviar_excel_notas_curso(generator, resultado, redondear=_parse_redondear_flag())
     except Exception as e:
         app_logger.error(f"Error descargando Excel de notas de curso {curso_id}: {str(e)}")
         flash('Ocurrió un error al generar el consolidado en Excel.', 'danger')
@@ -569,6 +573,7 @@ def generar_boleta_estudiante():
                              contenido=resultado['html'],
                              titulo=reporte.titulo,
                              reporte_id=reporte.id,
+                             reporte=reporte,
                              datetime=datetime)
     except Exception as e:
         db.session.rollback()
@@ -604,14 +609,7 @@ def descargar(reporte_id):
             try:
                 generator = ReportGenerator()
                 resultado = generator.generar_reporte_notas_curso(curso_id)
-                excel_buffer = generator.generar_excel_notas_curso(resultado)
-                filename = f"consolidado_notas_{resultado['curso'].codigo_curso}_{datetime.now().strftime('%Y%m%d')}.xlsx"
-                return send_file(
-                    excel_buffer,
-                    as_attachment=True,
-                    download_name=filename,
-                    mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-                )
+                return _enviar_excel_notas_curso(generator, resultado, redondear=_parse_redondear_flag())
             except Exception as e:
                 app_logger.error(f"Error generando Excel para reporte {reporte_id}: {str(e)}")
                 flash('Ocurrió un error al generar el archivo Excel.', 'danger')

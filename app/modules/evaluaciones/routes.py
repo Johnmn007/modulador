@@ -10,23 +10,13 @@ from datetime import datetime, timezone
 
 # ===== RUTAS PARA EVALUACIONES =====
 
-@evaluaciones_bp.route('/')
-@login_required
-@roles_required('administrador', 'coordinador', 'docente')
-def index():
-    """Lista de todas las evaluaciones"""
-    page = request.args.get('page', 1, type=int)
-    per_page = 10
+def _build_evaluaciones_query(filtro_ciclo_id=None, search='', curso_id=None, tipo_evaluacion=''):
+    """Construye la query filtrada de evaluaciones y retorna (query, target_ciclo_id)."""
+    from app.services.config_service import get_ciclo_activo
 
-    # Query base con join para curso
+    ciclo_activo = get_ciclo_activo()
     evaluaciones_query = Evaluacion.query.join(Curso)
 
-    from app.services.config_service import get_ciclo_activo
-    from app.models import Ciclo
-    
-    ciclo_activo = get_ciclo_activo()
-    filtro_ciclo_id = request.args.get('filtro_ciclo_id', type=int)
-    
     if current_user.rol == 'administrador' and filtro_ciclo_id:
         if filtro_ciclo_id != -1:
             evaluaciones_query = evaluaciones_query.filter(Curso.ciclo_id == filtro_ciclo_id)
@@ -40,8 +30,6 @@ def index():
     if current_user.rol in ('docente', 'coordinador'):
         evaluaciones_query = evaluaciones_query.filter(Curso.docente_id == current_user.id)
 
-    # Búsqueda
-    search = request.args.get('search', '')
     if search:
         evaluaciones_query = evaluaciones_query.filter(
             db.or_(
@@ -51,32 +39,56 @@ def index():
             )
         )
 
-    # Filtros
-    curso_id = request.args.get('curso_id', type=int)
-    tipo_evaluacion = request.args.get('tipo_evaluacion', '')
-    
     if curso_id:
         evaluaciones_query = evaluaciones_query.filter(Evaluacion.curso_id == curso_id)
     if tipo_evaluacion:
         evaluaciones_query = evaluaciones_query.filter(Evaluacion.tipo_evaluacion == tipo_evaluacion)
 
+    target_ciclo_id = (
+        filtro_ciclo_id
+        if (current_user.rol == 'administrador' and filtro_ciclo_id and filtro_ciclo_id != -1)
+        else (None if (current_user.rol == 'administrador' and filtro_ciclo_id == -1) else (ciclo_activo.id if ciclo_activo else None))
+    )
+
+    return evaluaciones_query, target_ciclo_id, ciclo_activo
+
+
+def _get_cursos_filtro(target_ciclo_id):
+    """Retorna la lista de cursos visibles para los filtros según ciclo y rol."""
+    query = Curso.query.filter_by(activo=True)
+    if target_ciclo_id:
+        query = query.filter_by(ciclo_id=target_ciclo_id)
+    if current_user.rol in ('docente', 'coordinador'):
+        query = query.filter_by(docente_id=current_user.id)
+    return query.order_by('semestre', 'nombre_curso').all()
+
+
+@evaluaciones_bp.route('/')
+@login_required
+@roles_required('administrador', 'coordinador', 'docente')
+def index():
+    """Lista de todas las evaluaciones"""
+    from app.models import Ciclo
+
+    page = request.args.get('page', 1, type=int)
+    per_page = 10
+    filtro_ciclo_id = request.args.get('filtro_ciclo_id', type=int)
+    search = request.args.get('search', '').strip()
+    curso_id = request.args.get('curso_id', type=int)
+    tipo_evaluacion = request.args.get('tipo_evaluacion', '').strip()
+
+    evaluaciones_query, target_ciclo_id, ciclo_activo = _build_evaluaciones_query(
+        filtro_ciclo_id=filtro_ciclo_id,
+        search=search,
+        curso_id=curso_id,
+        tipo_evaluacion=tipo_evaluacion
+    )
+
     evaluaciones = evaluaciones_query.order_by(
         Curso.semestre.desc(), Curso.nombre_curso, Evaluacion.nombre_evaluacion
     ).paginate(page=page, per_page=per_page, error_out=False)
 
-    # Para los filtros: docentes y coordinadores solo ven sus cursos
-    target_ciclo_id = filtro_ciclo_id if (current_user.rol == 'administrador' and filtro_ciclo_id and filtro_ciclo_id != -1) else (ciclo_activo.id if ciclo_activo else None)
-
-    if target_ciclo_id:
-        if current_user.rol in ('docente', 'coordinador'):
-            cursos = Curso.query.filter_by(activo=True, docente_id=current_user.id, ciclo_id=target_ciclo_id).order_by('semestre', 'nombre_curso').all()
-        else:
-            cursos = Curso.query.filter_by(activo=True, ciclo_id=target_ciclo_id).order_by('semestre', 'nombre_curso').all()
-    else:
-        if current_user.rol in ('docente', 'coordinador'):
-            cursos = Curso.query.filter_by(activo=True, docente_id=current_user.id).order_by('semestre', 'nombre_curso').all()
-        else:
-            cursos = Curso.query.filter_by(activo=True).order_by('semestre', 'nombre_curso').all()
+    cursos = _get_cursos_filtro(target_ciclo_id)
     
     tipos_evaluacion = [
         'PARCIAL', 'QUIZ', 'TRABAJO', 'PROYECTO', 'LABORATORIO', 'EXAMEN_FINAL', 'OTRO'
@@ -323,45 +335,63 @@ def eliminar_evaluacion(evaluacion_id):
 @login_required
 @roles_required('administrador', 'coordinador', 'docente')
 def buscar():
-    """Endpoint AJAX para búsqueda en tiempo real de evaluaciones"""
-    q = request.args.get('q', '').strip()
-    
-    if not q:
-        return jsonify({'evaluaciones': [], 'total': 0})
-        
-    evaluaciones_query = Evaluacion.query.join(Curso)
-    
-    # Filtro por rol: docentes y coordinadores solo ven evaluaciones de sus cursos
-    if current_user.rol in ('docente', 'coordinador'):
-        evaluaciones_query = evaluaciones_query.filter(Curso.docente_id == current_user.id)
-    
-    resultados = evaluaciones_query.filter(
-        db.or_(
-            Evaluacion.nombre_evaluacion.ilike(f'%{q}%'),
-            Curso.nombre_curso.ilike(f'%{q}%'),
-            Curso.codigo_curso.ilike(f'%{q}%')
-        )
-    ).order_by(Curso.semestre.desc(), Curso.nombre_curso, Evaluacion.nombre_evaluacion).limit(20).all()
-    
+    """Endpoint AJAX para búsqueda y filtrado en tiempo real de evaluaciones"""
+    q = (request.args.get('q') or request.args.get('search') or '').strip()
+    filtro_ciclo_id = request.args.get('filtro_ciclo_id', type=int)
+    curso_id = request.args.get('curso_id', type=int)
+    tipo_evaluacion = request.args.get('tipo_evaluacion', '').strip()
+    page = request.args.get('page', 1, type=int)
+    per_page = 10
+    include_cursos = request.args.get('include_cursos', '0') == '1'
+
+    evaluaciones_query, target_ciclo_id, _ = _build_evaluaciones_query(
+        filtro_ciclo_id=filtro_ciclo_id,
+        search=q,
+        curso_id=curso_id,
+        tipo_evaluacion=tipo_evaluacion
+    )
+
+    paginated = evaluaciones_query.order_by(
+        Curso.semestre.desc(), Curso.nombre_curso, Evaluacion.nombre_evaluacion
+    ).paginate(page=page, per_page=per_page, error_out=False)
+
     data = []
-    for e in resultados:
+    for e in paginated.items:
         data.append({
             'id': e.id,
             'nombre_evaluacion': e.nombre_evaluacion,
+            'curso_id': e.curso_id,
             'curso_nombre': e.curso.nombre_curso,
             'curso_codigo': e.curso.codigo_curso,
             'curso_semestre': e.curso.semestre,
             'tipo_evaluacion': e.tipo_evaluacion,
-            'peso': e.peso,
+            'peso': float(e.peso or 0),
             'fecha': e.fecha_creacion.strftime('%d/%m/%Y'),
             'notas_count': len(e.notas),
             'url_detalle': url_for('evaluaciones.detalle_evaluacion', evaluacion_id=e.id),
+            'url_consolidado': url_for('evaluaciones.consolidado_curso', curso_id=e.curso_id),
+            'url_indicadores': url_for('evaluaciones.gestionar_indicadores', curso_id=e.curso_id),
             'url_editar': url_for('evaluaciones.editar_evaluacion', evaluacion_id=e.id),
             'url_eliminar': url_for('evaluaciones.eliminar_evaluacion', evaluacion_id=e.id),
             'url_calificar': url_for('evaluaciones.calificar_masiva', evaluacion_id=e.id)
         })
-        
-    return jsonify({'evaluaciones': data, 'total': len(data)})
+
+    payload = {
+        'evaluaciones': data,
+        'total': paginated.total,
+        'page': paginated.page,
+        'pages': paginated.pages,
+        'iter_pages': list(paginated.iter_pages())
+    }
+
+    if include_cursos:
+        cursos = _get_cursos_filtro(target_ciclo_id)
+        payload['cursos'] = [
+            {'id': c.id, 'label': f'{c.codigo_curso} - {c.nombre_curso}'}
+            for c in cursos
+        ]
+
+    return jsonify(payload)
 
 @evaluaciones_bp.route('/api/estudiantes-por-curso/<int:curso_id>')
 @login_required
@@ -1144,4 +1174,4 @@ def eliminar_indicador(indicador_id):
     db.session.delete(indicador)
     db.session.commit()
     flash(f'Indicador {codigo} eliminado correctamente.', 'success')
-    return redirect(url_for('evaluaciones.gestionar_indicadores', curso_id=curso_id))
+    return redirect(url_for('evaluaciones.gestionar_indicadores', curso_id=curso_id))

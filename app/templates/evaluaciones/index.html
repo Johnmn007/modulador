@@ -4,15 +4,33 @@
 {% block styles %}
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
 <style>
-    .ts-wrapper.form-select .ts-control {
+    #search-form .input-group .ts-wrapper {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    #search-form .ts-wrapper.form-select .ts-control {
         background-color: #f8f9fa !important;
         border: none !important;
         border-radius: 0 0.375rem 0.375rem 0 !important;
-        padding: 0.375rem 0.75rem !important;
+        padding: 0.375rem 2rem 0.375rem 0.75rem !important;
         min-height: 38px !important;
+        font-size: 0.9rem !important;
+        box-shadow: none !important;
     }
-    .ts-dropdown { border-radius: 0.375rem !important; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1) !important; z-index: 1050 !important; }
-    .ts-dropdown .option { padding: 0.5rem 0.75rem !important; }
+    #search-form .ts-wrapper.single .ts-control {
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%236c757d' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 0.6rem center !important;
+        background-size: 14px 10px !important;
+    }
+    .ts-dropdown, .ts-dropdown.single {
+        border-radius: 0.5rem !important;
+        border: 1px solid #dee2e6 !important;
+        box-shadow: 0 10px 20px -3px rgba(0,0,0,0.12) !important;
+        z-index: 99999 !important;
+        font-size: 0.9rem !important;
+    }
+    .ts-dropdown .option { padding: 0.45rem 0.85rem !important; color: #374151; }
     .ts-dropdown .active { background-color: #06b6d4 !important; color: #fff !important; }
 </style>
 {% endblock %}
@@ -99,7 +117,9 @@
                         </div>
                     </div>
                     <div class="col-md-2 d-grid">
-                        <button class="btn btn-primary fw-bold" type="submit">Aplicar Filtros</button>
+                        <button class="btn btn-outline-secondary fw-bold" type="button" id="btn-limpiar-filtros" title="Restablecer todos los filtros">
+                            <i class="fas fa-undo me-1"></i> Limpiar
+                        </button>
                     </div>
                 </form>
             </div>
@@ -108,7 +128,6 @@
         <!-- Tabla de Evaluaciones -->
         <div class="card border-0 shadow-sm overflow-hidden">
             <div class="card-body p-0">
-                {% if evaluaciones.items %}
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="bg-light text-muted small text-uppercase fw-bold">
@@ -122,6 +141,7 @@
                             </tr>
                         </thead>
                         <tbody id="tabla-body">
+                            {% if evaluaciones.items %}
                             {% for evaluacion in evaluaciones.items %}
                             <tr>
                                 <td class="ps-4">
@@ -170,28 +190,31 @@
                                 </td>
                             </tr>
                             {% endfor %}
+                            {% else %}
+                            <tr>
+                                <td colspan="6">
+                                    <div class="text-center py-5">
+                                        <div class="bg-light p-4 rounded-circle d-inline-block mb-3">
+                                            <i class="fas fa-clipboard-check fa-3x text-muted opacity-50"></i>
+                                        </div>
+                                        <h5>No se encontraron registros</h5>
+                                        <p class="text-muted">Ajusta los filtros o crea una nueva evaluación académica.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endif %}
                         </tbody>
                     </table>
                 </div>
-                {% else %}
-                <div class="text-center py-5">
-                    <div class="bg-light p-4 rounded-circle d-inline-block mb-3">
-                        <i class="fas fa-clipboard-check fa-3x text-muted opacity-50"></i>
-                    </div>
-                    <h5>No se encontraron registros</h5>
-                    <p class="text-muted">Ajusta los filtros o crea una nueva evaluación académica.</p>
-                </div>
-                {% endif %}
             </div>
 
-            {% if evaluaciones.pages > 1 %}
-            <div class="card-footer bg-white py-3 border-0" id="paginacion-footer">
+            <div class="card-footer bg-white py-3 border-0" id="paginacion-footer" {% if evaluaciones.pages <= 1 %}style="display:none;"{% endif %}>
                 <nav aria-label="Paginación">
                     <ul class="pagination pagination-sm justify-content-center mb-0">
                         {% for page_num in evaluaciones.iter_pages() %}
                             {% if page_num %}
                                 <li class="page-item {% if page_num == evaluaciones.page %}active{% endif %}">
-                                    <a class="page-link shadow-none border-0 rounded-3 mx-1" href="{{ url_for('evaluaciones.index', page=page_num, search=search, curso_id=curso_id, tipo_evaluacion=tipo_evaluacion) }}">
+                                    <a class="page-link shadow-none border-0 rounded-3 mx-1" href="{{ url_for('evaluaciones.index', page=page_num, search=search, curso_id=curso_id, tipo_evaluacion=tipo_evaluacion, filtro_ciclo_id=filtro_ciclo_id) }}">
                                         {{ page_num }}
                                     </a>
                                 </li>
@@ -202,7 +225,6 @@
                     </ul>
                 </nav>
             </div>
-            {% endif %}
         </div>
     </div>
 </div>
@@ -234,28 +256,47 @@
 
     #search-counter { font-size: 0.78rem; min-width: 90px; white-space: nowrap; }
 </style>
+{% endblock %}
 
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', function () {
+    const form       = document.getElementById('search-form');
     const input      = document.getElementById('search-input');
+    const cicloSel   = document.getElementById('filtro_ciclo_id');
+    const cursoSel   = document.getElementById('curso_id');
+    const tipoSel    = document.getElementById('tipo_evaluacion');
+    const clearBtn   = document.getElementById('btn-limpiar-filtros');
     const tablaBody  = document.getElementById('tabla-body');
     const counter    = document.getElementById('search-counter');
     const iconSlot   = document.getElementById('search-icon');
     const pagination = document.getElementById('paginacion-footer');
     const csrfToken  = "{{ csrf_token() }}";
+    const defaultCicloId = "{{ filtro_ciclo_id if filtro_ciclo_id is not none else '' }}";
 
-    const DEBOUNCE_MS = 300;
+    const DEBOUNCE_MS = 250;
     let debounceTimer = null;
+    let activeController = null;
+    let tsCiclo = null;
+    let tsCurso = null;
+    let tsTipo  = null;
 
-    const originalBody      = tablaBody      ? tablaBody.innerHTML      : '';
-    const originalPagHTML   = pagination     ? pagination.innerHTML     : '';
+    function showSpinner()    { if (iconSlot) iconSlot.innerHTML = '<span class="live-search-spinner"></span>'; }
+    function showSearchIcon() { if (iconSlot) iconSlot.innerHTML = '<i class="fas fa-search text-muted"></i>'; }
 
-    function showSpinner()    { iconSlot.innerHTML = '<span class="live-search-spinner"></span>'; }
-    function showSearchIcon() { iconSlot.innerHTML = '<i class="fas fa-search text-muted"></i>'; }
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
     function formatTipo(tipo) {
         if (!tipo) return '';
-        return tipo.replace('_', ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+        return tipo.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
     }
 
     function buildRows(list) {
@@ -265,8 +306,8 @@
                     <div class="bg-light p-4 rounded-circle d-inline-block mb-3">
                         <i class="fas fa-clipboard-check fa-3x text-muted opacity-50"></i>
                     </div>
-                    <h5>Sin resultados</h5>
-                    <p class="text-muted">No se encontraron evaluaciones con ese criterio.</p>
+                    <h5>No se encontraron registros</h5>
+                    <p class="text-muted">Ajusta los filtros o crea una nueva evaluación académica.</p>
                 </div>
             </td></tr>`;
         }
@@ -274,22 +315,22 @@
         return list.map(e => {
             return `<tr>
                 <td class="ps-4">
-                    <div class="fw-bold text-primary-color">${e.nombre_evaluacion}</div>
+                    <div class="fw-bold text-primary-color">${escapeHtml(e.nombre_evaluacion)}</div>
                 </td>
                 <td>
-                    <div class="small fw-bold">${e.curso_nombre}</div>
-                    <div class="small text-muted">${e.curso_codigo} | ${e.curso_semestre}</div>
+                    <div class="small fw-bold">${escapeHtml(e.curso_nombre)}</div>
+                    <div class="small text-muted">${escapeHtml(e.curso_codigo)} | ${escapeHtml(e.curso_semestre)}</div>
                 </td>
                 <td>
                     <span class="badge rounded-pill bg-cyan bg-opacity-10 text-cyan border border-cyan border-opacity-10 px-3">
-                        ${formatTipo(e.tipo_evaluacion)}
+                        ${escapeHtml(formatTipo(e.tipo_evaluacion))}
                     </span>
                 </td>
                 <td>
                     <div class="h5 fw-bold mb-0 text-primary-color">${Number(e.peso).toFixed(1)}%</div>
                 </td>
                 <td>
-                    <div class="small text-muted">${e.fecha}</div>
+                    <div class="small text-muted">${escapeHtml(e.fecha)}</div>
                 </td>
                 <td class="text-end pe-4">
                     <div class="btn-group shadow-sm">
@@ -298,6 +339,12 @@
                         </a>
                         <a href="${e.url_detalle}" class="btn btn-sm btn-white border-end" title="Ver Resultados">
                             <i class="fas fa-clipboard-list text-primary"></i>
+                        </a>
+                        <a href="${e.url_consolidado}" class="btn btn-sm btn-white border-end" title="Consolidado de Notas del Curso">
+                            <i class="fas fa-chart-line text-info"></i>
+                        </a>
+                        <a href="${e.url_indicadores}" class="btn btn-sm btn-white border-end" title="Indicadores y Pesos del Curso">
+                            <i class="fas fa-layer-group text-primary"></i>
                         </a>
                         <a href="${e.url_editar}" class="btn btn-sm btn-white border-end" title="Editar">
                             <i class="fas fa-edit text-warning"></i>
@@ -314,49 +361,179 @@
         }).join('');
     }
 
-    function doSearch(q) {
-        if (!q) {
-            if (tablaBody)  tablaBody.innerHTML = originalBody;
-            if (pagination) { pagination.innerHTML = originalPagHTML; pagination.style.display = ''; }
-            counter.style.display = 'none';
-            showSearchIcon();
+    function buildPagination(data) {
+        if (!pagination) return;
+        if (!data.pages || data.pages <= 1) {
+            pagination.innerHTML = '';
+            pagination.style.display = 'none';
             return;
         }
+        const items = (data.iter_pages || []).map(p => {
+            if (!p) {
+                return '<li class="page-item disabled"><span class="page-link border-0">...</span></li>';
+            }
+            const active = p === data.page ? 'active' : '';
+            return `<li class="page-item ${active}">
+                <a class="page-link shadow-none border-0 rounded-3 mx-1" href="#" data-page="${p}">${p}</a>
+            </li>`;
+        }).join('');
+
+        pagination.innerHTML = `<nav aria-label="Paginación"><ul class="pagination pagination-sm justify-content-center mb-0">${items}</ul></nav>`;
+        pagination.style.display = '';
+        pagination.querySelectorAll('a[data-page]').forEach(link => {
+            link.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                triggerFilter(parseInt(this.dataset.page, 10) || 1, false);
+            });
+        });
+    }
+
+    function getFilterValues() {
+        return {
+            q: input ? input.value.trim() : '',
+            filtro_ciclo_id: cicloSel ? cicloSel.value : '',
+            curso_id: cursoSel ? cursoSel.value : '',
+            tipo_evaluacion: tipoSel ? tipoSel.value : ''
+        };
+    }
+
+    function syncUrl(vals, page) {
+        const params = new URLSearchParams();
+        if (vals.filtro_ciclo_id) params.set('filtro_ciclo_id', vals.filtro_ciclo_id);
+        if (vals.curso_id) params.set('curso_id', vals.curso_id);
+        if (vals.tipo_evaluacion) params.set('tipo_evaluacion', vals.tipo_evaluacion);
+        if (vals.q) params.set('search', vals.q);
+        if (page > 1) params.set('page', page);
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState({}, '', nextUrl);
+    }
+
+    function updateCursosOptions(cursos) {
+        if (!tsCurso) return;
+        const prevVal = tsCurso.getValue();
+        const stillValid = cursos.some(c => String(c.id) === String(prevVal));
+        tsCurso.clear(true);
+        tsCurso.clearOptions();
+        tsCurso.addOption({ value: '', text: 'Todos los Cursos' });
+        cursos.forEach(c => {
+            tsCurso.addOption({ value: String(c.id), text: c.label });
+        });
+        tsCurso.refreshOptions(false);
+        tsCurso.setValue(stillValid ? prevVal : '', true);
+    }
+
+    function triggerFilter(page = 1, includeCursos = false) {
+        if (activeController) activeController.abort();
+        activeController = new AbortController();
+
+        const vals = getFilterValues();
+        const params = new URLSearchParams();
+        if (vals.q) params.set('q', vals.q);
+        if (vals.filtro_ciclo_id) params.set('filtro_ciclo_id', vals.filtro_ciclo_id);
+        if (vals.curso_id) params.set('curso_id', vals.curso_id);
+        if (vals.tipo_evaluacion) params.set('tipo_evaluacion', vals.tipo_evaluacion);
+        if (page > 1) params.set('page', page);
+        if (includeCursos) params.set('include_cursos', '1');
 
         showSpinner();
-        if (pagination) pagination.style.display = 'none';
+        syncUrl(vals, page);
 
-        fetch(`{{ url_for('evaluaciones.buscar') }}?q=${encodeURIComponent(q)}`)
+        fetch(`{{ url_for('evaluaciones.buscar') }}?${params.toString()}`, { signal: activeController.signal })
             .then(r => r.json())
             .then(data => {
-                if (tablaBody) tablaBody.innerHTML = buildRows(data.evaluaciones);
+                if (includeCursos && Array.isArray(data.cursos)) {
+                    updateCursosOptions(data.cursos);
+                }
+                if (tablaBody) tablaBody.innerHTML = buildRows(data.evaluaciones || []);
+                buildPagination(data);
 
-                const n = data.total;
-                counter.textContent = n === 0 ? 'Sin resultados' : `${n} encontrado${n !== 1 ? 's' : ''}`;
-                counter.style.display = '';
+                const hasFilter = !!(vals.q || vals.curso_id || vals.tipo_evaluacion || (vals.filtro_ciclo_id && vals.filtro_ciclo_id !== defaultCicloId));
+                if (counter) {
+                    if (hasFilter) {
+                        const n = data.total || 0;
+                        counter.textContent = n === 0 ? 'Sin resultados' : `${n} encontrado${n !== 1 ? 's' : ''}`;
+                        counter.style.display = '';
+                    } else {
+                        counter.style.display = 'none';
+                    }
+                }
                 showSearchIcon();
             })
-            .catch(() => showSearchIcon());
+            .catch(err => {
+                if (err.name !== 'AbortError') showSearchIcon();
+            });
+    }
+
+    // Inicializar Tom Select (ahora ya cargado antes de este script)
+    if (cicloSel) {
+        tsCiclo = new TomSelect(cicloSel, {
+            create: false,
+            allowEmptyOption: true,
+            placeholder: 'Ciclos',
+            dropdownParent: 'body',
+            onChange: function () {
+                if (tsCurso) tsCurso.setValue('', true);
+                triggerFilter(1, true);
+            }
+        });
+    }
+
+    if (cursoSel) {
+        tsCurso = new TomSelect(cursoSel, {
+            create: false,
+            allowEmptyOption: true,
+            placeholder: 'Todos los Cursos',
+            maxOptions: null,
+            dropdownParent: 'body',
+            sortField: { field: 'text', direction: 'asc' },
+            onChange: function () {
+                triggerFilter(1, false);
+            }
+        });
+    }
+
+    if (tipoSel) {
+        tsTipo = new TomSelect(tipoSel, {
+            create: false,
+            allowEmptyOption: true,
+            placeholder: 'Todos los Tipos',
+            dropdownParent: 'body',
+            onChange: function () {
+                triggerFilter(1, false);
+            }
+        });
     }
 
     if (input) {
         input.addEventListener('input', function () {
             clearTimeout(debounceTimer);
-            const q = this.value.trim();
-            debounceTimer = setTimeout(() => doSearch(q), DEBOUNCE_MS);
+            debounceTimer = setTimeout(() => triggerFilter(1, false), DEBOUNCE_MS);
         });
     }
 
-    // Inicializar Tom Select
-    var cicloSel = document.getElementById('filtro_ciclo_id');
-    if (cicloSel) new TomSelect(cicloSel, { create: false, placeholder: 'Ciclos' });
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            triggerFilter(1, false);
+        });
+    }
 
-    var cursoSel = document.getElementById('curso_id');
-    if (cursoSel) new TomSelect(cursoSel, { create: false, placeholder: 'Todos los Cursos', maxOptions: null });
-
-    var tipoSel = document.getElementById('tipo_evaluacion');
-    if (tipoSel) new TomSelect(tipoSel, { create: false, placeholder: 'Todos los Tipos' });
-})();
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            clearTimeout(debounceTimer);
+            if (input) input.value = '';
+            if (tsCurso) tsCurso.setValue('', true);
+            if (tsTipo) tsTipo.setValue('', true);
+            if (tsCiclo && defaultCicloId) {
+                tsCiclo.setValue(defaultCicloId, true);
+                triggerFilter(1, true);
+            } else {
+                triggerFilter(1, false);
+            }
+        });
+    }
+});
 </script>
-<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
 {% endblock %}

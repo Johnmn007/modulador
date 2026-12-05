@@ -411,6 +411,7 @@ class ReportGenerator:
                 'notas': notas_list,
                 'bloques_il': bloques_il,
                 'promedio': promedio_final,
+                'promedio_redondeado': self._redondear_nota(promedio_final),
                 'faltas': faltas,
                 'max_faltas': max_faltas,
                 'condicion': condicion
@@ -420,6 +421,10 @@ class ReportGenerator:
         promedio_aula = round(sum(promedios_validos) / total_estudiantes, 2) if total_estudiantes > 0 else 0.0
         nota_maxima = max(promedios_validos) if promedios_validos else 0.0
         nota_minima_aula = min(promedios_validos) if promedios_validos else 0.0
+        promedios_redondeados = [self._redondear_nota(p) for p in promedios_validos]
+        promedio_aula_redondeado = round(sum(promedios_redondeados) / total_estudiantes, 2) if total_estudiantes > 0 else 0.0
+        nota_maxima_redondeada = max(promedios_redondeados) if promedios_redondeados else 0
+        nota_minima_redondeada = min(promedios_redondeados) if promedios_redondeados else 0
         porcentaje_aprobados = round((aprobados_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
         porcentaje_desaprobados = round((desaprobados_count / total_estudiantes * 100), 1) if total_estudiantes > 0 else 0.0
         
@@ -431,17 +436,23 @@ class ReportGenerator:
             'porcentaje_aprobados': porcentaje_aprobados,
             'porcentaje_desaprobados': porcentaje_desaprobados,
             'promedio_aula': promedio_aula,
+            'promedio_aula_redondeado': promedio_aula_redondeado,
             'nota_maxima': nota_maxima,
+            'nota_maxima_redondeada': nota_maxima_redondeada,
             'nota_minima': nota_minima_aula,
+            'nota_minima_redondeada': nota_minima_redondeada,
             'nota_minima_aprobatoria': nota_minima
         }
         
+        paginas = self._paginar_consolidado(consolidado)
+
         html_content = render_template(
             'reportes/notas_curso_pdf.html',
             curso=curso,
             indicadores=indicadores,
             evaluaciones=evaluaciones,
             consolidado=consolidado,
+            paginas=paginas,
             estadisticas=estadisticas,
             config=config,
             fecha_generacion=datetime.now().strftime('%d/%m/%Y %H:%M')
@@ -453,15 +464,49 @@ class ReportGenerator:
             'indicadores': indicadores,
             'evaluaciones': evaluaciones,
             'consolidado': consolidado,
+            'paginas': paginas,
             'estadisticas': estadisticas
         }
 
-    def generar_excel_notas_curso(self, resultado_o_curso_id):
+    @staticmethod
+    def _redondear_nota(valor):
+        """Redondeo académico estándar (half-up) al entero más cercano (ej. 12.5 -> 13)."""
+        from decimal import Decimal, ROUND_HALF_UP
+        return int(Decimal(f"{float(valor):.2f}").quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+
+    @staticmethod
+    def _paginar_consolidado(consolidado):
+        """Divide la lista de estudiantes en páginas A4 horizontales evitando desbordes en vista web, impresión y PDF."""
+        if not consolidado:
+            return [[]]
+
+        total = len(consolidado)
+        if total <= 12:
+            return [consolidado]
+
+        paginas = []
+        # Primera hoja: incluye ficha del curso; dejamos espacio para resumen/firmas en una segunda hoja si total <= 16
+        first_limit = 16 if total > 16 else 12
+        paginas.append(consolidado[:first_limit])
+        rest = consolidado[first_limit:]
+
+        # Hojas intermedias: hasta 18 estudiantes; la última hoja admite hasta 14 junto al resumen y firmas
+        while len(rest) > 14:
+            chunk_size = 14 if len(rest) <= 18 else 18
+            paginas.append(rest[:chunk_size])
+            rest = rest[chunk_size:]
+
+        if rest:
+            paginas.append(rest)
+
+        return paginas
+
+    def generar_excel_notas_curso(self, resultado_o_curso_id, redondear=False):
         """
         Genera el libro Excel (.xlsx) con el acta consolidada oficial de calificaciones.
         Estructurada con encabezados institucionales, desglose por Indicador de Logro,
-        evaluaciones ponderadas, promedios parciales y finales, faltas, condición y
-        resumen estadístico institucional.
+        evaluaciones ponderadas, promedios parciales y finales (con o sin redondeo),
+        faltas, condición y resumen estadístico institucional.
         """
         import io
         import openpyxl
@@ -572,7 +617,10 @@ class ReportGenerator:
         # Fila 2: Título del documento
         ws.row_dimensions[2].height = 26
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=total_cols)
-        ws.cell(2, 1, "ACTA CONSOLIDADA DE EVALUACIÓN ACADÉMICA")
+        titulo_doc = "ACTA CONSOLIDADA DE EVALUACIÓN ACADÉMICA"
+        if redondear:
+            titulo_doc += " (PROMEDIOS REDONDEADOS)"
+        ws.cell(2, 1, titulo_doc)
         style_cells(1, 2, total_cols, 2, font=f_title2, fill=fill_slate, alignment=align_center)
 
         # Fila 3: Separador
@@ -776,10 +824,17 @@ class ReportGenerator:
 
                 # Promedio Final
                 cell_pf = ws.cell(current_row, col_prom_final)
-                pf_val = item['promedio']
-                cell_pf.value = float(pf_val)
-                cell_pf.number_format = '0.0'
-                if float(pf_val) >= nota_minima and item['condicion'] != 'DPI':
+                pf_raw = float(item['promedio'])
+                if redondear:
+                    pf_val = item.get('promedio_redondeado')
+                    if pf_val is None:
+                        pf_val = self._redondear_nota(pf_raw)
+                    cell_pf.value = int(pf_val)
+                    cell_pf.number_format = '0'
+                else:
+                    cell_pf.value = pf_raw
+                    cell_pf.number_format = '0.0'
+                if pf_raw >= nota_minima and item['condicion'] != 'DPI':
                     cell_pf.font = f_final_aprobado
                 else:
                     cell_pf.font = f_final_desaprobado
@@ -851,7 +906,8 @@ class ReportGenerator:
         ws.cell(current_row, 4).fill = fill_odd
         ws.cell(current_row, 4).border = border_thin
 
-        cell_pa = ws.cell(current_row, 5, float(estadisticas.get('promedio_aula', 0.0)))
+        prom_aula_val = float(estadisticas.get('promedio_aula_redondeado', estadisticas.get('promedio_aula', 0.0))) if redondear else float(estadisticas.get('promedio_aula', 0.0))
+        cell_pa = ws.cell(current_row, 5, prom_aula_val)
         cell_pa.font = f_cell_bold
         cell_pa.number_format = '0.00'
         cell_pa.alignment = align_center
@@ -864,7 +920,13 @@ class ReportGenerator:
         ws.cell(current_row, 6).fill = fill_odd
         ws.cell(current_row, 6).border = border_thin
 
-        ws.cell(current_row, 7, f"{estadisticas.get('nota_maxima', 0):.1f} / {estadisticas.get('nota_minima', 0):.1f}").font = f_cell_bold
+        if redondear:
+            nota_max_str = str(estadisticas.get('nota_maxima_redondeada', self._redondear_nota(estadisticas.get('nota_maxima', 0))))
+            nota_min_str = str(estadisticas.get('nota_minima_redondeada', self._redondear_nota(estadisticas.get('nota_minima', 0))))
+        else:
+            nota_max_str = f"{estadisticas.get('nota_maxima', 0):.1f}"
+            nota_min_str = f"{estadisticas.get('nota_minima', 0):.1f}"
+        ws.cell(current_row, 7, f"{nota_max_str} / {nota_min_str}").font = f_cell_bold
         ws.cell(current_row, 7).alignment = align_center
         ws.cell(current_row, 7).fill = fill_odd
         ws.cell(current_row, 7).border = border_thin

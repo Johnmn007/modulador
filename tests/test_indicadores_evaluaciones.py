@@ -385,5 +385,179 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         self.assertIn('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', resp_get.content_type)
         self.assertIn('.xlsx', resp_get.headers.get('Content-Disposition', ''))
 
+    def test_paginacion_y_vista_web_horizontal_acta_notas(self):
+        """Verifica la orientación horizontal en vista web y la continuación automática en múltiples hojas"""
+        self.login('docente_test@test.com', 'password123')
+
+        # Crear 20 estudiantes adicionales (total 21 con self.estudiante)
+        for i in range(2, 22):
+            est = Estudiante(
+                codigo_estudiante=f"2026{i:04d}",
+                nombres=f"Alumno {i:02d}",
+                apellidos=f"Apellido {i:02d}",
+                email=f"alumno{i}@test.com",
+                activo=True
+            )
+            db.session.add(est)
+            db.session.flush()
+            ins = Inscripcion(estudiante_id=est.id, curso_id=self.curso.id, estado='ACTIVO')
+            db.session.add(ins)
+        db.session.commit()
+
+        rep = ReportGenerator()
+        resultado = rep.generar_reporte_notas_curso(self.curso.id)
+
+        # Con 21 estudiantes debe paginarse en 2 hojas (16 en la primera, 5 en la segunda)
+        self.assertEqual(len(resultado['paginas']), 2)
+        self.assertEqual(len(resultado['paginas'][0]), 16)
+        self.assertEqual(len(resultado['paginas'][1]), 5)
+
+        html = resultado['html']
+        self.assertEqual(html.count('class="acta-page"'), 2)
+        self.assertIn('Página 1 de 2', html)
+        self.assertIn('Página 2 de 2', html)
+        self.assertIn('(Continuación)', html)
+
+        # Verificar Vista Web en /reportes/notas/curso con formato=html
+        resp = self.client.post('/reportes/notas/curso', data={
+            'curso_id': self.curso.id,
+            'formato': 'html'
+        })
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_data(as_text=True)
+        self.assertIn('paper-landscape', body)
+        self.assertIn('paper-paginated', body)
+        self.assertIn('size: A4 landscape;', body)
+        self.assertIn('Página 1 de 2', body)
+        self.assertIn('Página 2 de 2', body)
+
+    def test_filtros_tiempo_real_evaluaciones(self):
+        """Verifica el endpoint /evaluaciones/buscar con todos los filtros y la carga ordenada de Tom Select"""
+        self.login('docente_test@test.com', 'password123')
+
+        curso2 = Curso(
+            codigo_curso="MAT202",
+            nombre_curso="Cálculo Avanzado",
+            creditos=4,
+            semestre="2026-1",
+            ciclo_id=self.ciclo.id,
+            docente_id=self.docente.id,
+            activo=True
+        )
+        db.session.add(curso2)
+        db.session.flush()
+
+        ev1 = Evaluacion(
+            curso_id=self.curso.id,
+            indicador_id=self.il1.id,
+            nombre_evaluacion='Examen Parcial 1',
+            tipo_evaluacion='PARCIAL',
+            peso=50.0
+        )
+        ev2 = Evaluacion(
+            curso_id=curso2.id,
+            nombre_evaluacion='Laboratorio Dirigido',
+            tipo_evaluacion='LABORATORIO',
+            peso=30.0
+        )
+        db.session.add_all([ev1, ev2])
+        db.session.commit()
+
+        # 1. Filtrar solo por curso_id (sin q)
+        r_curso = self.client.get(f'/evaluaciones/buscar?curso_id={curso2.id}')
+        self.assertEqual(r_curso.status_code, 200)
+        d_curso = r_curso.get_json()
+        self.assertEqual(d_curso['total'], 1)
+        self.assertEqual(d_curso['evaluaciones'][0]['nombre_evaluacion'], 'Laboratorio Dirigido')
+        self.assertIn('url_consolidado', d_curso['evaluaciones'][0])
+        self.assertIn('url_indicadores', d_curso['evaluaciones'][0])
+
+        # 2. Filtrar por tipo_evaluacion
+        r_tipo = self.client.get('/evaluaciones/buscar?tipo_evaluacion=PARCIAL')
+        self.assertEqual(r_tipo.status_code, 200)
+        d_tipo = r_tipo.get_json()
+        self.assertEqual(d_tipo['total'], 1)
+        self.assertEqual(d_tipo['evaluaciones'][0]['nombre_evaluacion'], 'Examen Parcial 1')
+
+        # 3. Combinar búsqueda por texto + curso + include_cursos
+        r_combo = self.client.get(f'/evaluaciones/buscar?q=Parcial&curso_id={self.curso.id}&include_cursos=1')
+        self.assertEqual(r_combo.status_code, 200)
+        d_combo = r_combo.get_json()
+        self.assertEqual(d_combo['total'], 1)
+        self.assertEqual(len(d_combo['cursos']), 2)
+
+        # 4. Verificar que la vista /evaluaciones/ carga tom-select antes de inicializarlo
+        resp_index = self.client.get('/evaluaciones/')
+        self.assertEqual(resp_index.status_code, 200)
+        html = resp_index.get_data(as_text=True)
+        idx_cdn = html.find('tom-select.complete.min.js')
+        idx_init = html.find('new TomSelect(')
+        self.assertNotEqual(idx_cdn, -1)
+        self.assertNotEqual(idx_init, -1)
+        self.assertLess(idx_cdn, idx_init)
+        self.assertIn('triggerFilter', html)
+
+    def test_redondeo_promedios_vista_web_y_excel(self):
+        """Verifica el redondeo académico (half-up) en Vista Web, descarga Excel y rutas"""
+        import io
+        import openpyxl
+
+        self.login('docente_test@test.com', 'password123')
+
+        # IL1 (50%) = 10.0, IL2 (50%) = 15.0 -> promedio = 12.5 -> redondeado = 13
+        ev1 = Evaluacion(curso_id=self.curso.id, indicador_id=self.il1.id, nombre_evaluacion='Ev 1', peso=100.0)
+        ev2 = Evaluacion(curso_id=self.curso.id, indicador_id=self.il2.id, nombre_evaluacion='Ev 2', peso=100.0)
+        db.session.add_all([ev1, ev2])
+        db.session.flush()
+        db.session.add_all([
+            Nota(inscripcion_id=self.inscripcion.id, evaluacion_id=ev1.id, nota=10.0),
+            Nota(inscripcion_id=self.inscripcion.id, evaluacion_id=ev2.id, nota=15.0)
+        ])
+        db.session.commit()
+
+        rep = ReportGenerator()
+        resultado = rep.generar_reporte_notas_curso(self.curso.id)
+        self.assertEqual(resultado['consolidado'][0]['promedio'], 12.5)
+        self.assertEqual(resultado['consolidado'][0]['promedio_redondeado'], 13)
+        self.assertIn('data-decimal="12.5"', resultado['html'])
+        self.assertIn('data-redondeado="13"', resultado['html'])
+
+        # Verificar Vista Web incluye el botón de redondeo y sincronización Excel
+        resp_web = self.client.post('/reportes/notas/curso', data={
+            'curso_id': self.curso.id,
+            'formato': 'html'
+        })
+        self.assertEqual(resp_web.status_code, 200)
+        web_html = resp_web.get_data(as_text=True)
+        self.assertIn('id="btn-toggle-redondeo"', web_html)
+        self.assertIn('toggleRedondeo()', web_html)
+        self.assertIn('id="btn-descargar-excel"', web_html)
+        self.assertIn('data-base-url=', web_html)
+
+        # Verificar Excel con decimales (redondear=0)
+        resp_dec = self.client.get(f'/reportes/notas/curso/{self.curso.id}/excel?redondear=0')
+        self.assertEqual(resp_dec.status_code, 200)
+        wb_dec = openpyxl.load_workbook(io.BytesIO(resp_dec.data))
+        ws_dec = wb_dec.active
+        self.assertNotIn('PROMEDIOS REDONDEADOS', ws_dec['A2'].value)
+        # Columna Prom. Final está en la fila 10, antepenúltima columna (col_condicion - 2)
+        prom_cell_dec = ws_dec.cell(row=10, column=8)
+        self.assertEqual(prom_cell_dec.value, 12.5)
+        self.assertEqual(prom_cell_dec.number_format, '0.0')
+
+        # Verificar Excel redondeado (redondear=1)
+        resp_red = self.client.get(f'/reportes/notas/curso/{self.curso.id}/excel?redondear=1')
+        self.assertEqual(resp_red.status_code, 200)
+        self.assertIn('_redondeado_', resp_red.headers.get('Content-Disposition', ''))
+        wb_red = openpyxl.load_workbook(io.BytesIO(resp_red.data))
+        ws_red = wb_red.active
+        self.assertIn('PROMEDIOS REDONDEADOS', ws_red['A2'].value)
+        prom_cell_red = ws_red.cell(row=10, column=8)
+        self.assertEqual(prom_cell_red.value, 13)
+        self.assertEqual(prom_cell_red.number_format, '0')
+
+
+
+
 
 
