@@ -420,6 +420,39 @@ def _enviar_excel_notas_curso(generator, resultado, redondear=False):
     )
 
 
+def _enviar_pdf_notas_curso(generator, resultado, redondear=False):
+    import io
+    sufijo = "_redondeado" if redondear else ""
+    filename = f"acta_notas_{resultado['curso'].codigo_curso}{sufijo}_{datetime.now().strftime('%Y%m%d')}.pdf"
+    try:
+        config = get_pdf_config()
+        options = {
+            'page-size': 'A4',
+            'orientation': 'Landscape',
+            'margin-top': '.4in',
+            'margin-right': '.4in',
+            'margin-bottom': '.4in',
+            'margin-left': '.4in',
+            'encoding': "UTF-8"
+        }
+        pdf_bytes = pdfkit.from_string(resultado['html'], False, configuration=config, options=options)
+        return send_file(
+            io.BytesIO(pdf_bytes),
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/pdf'
+        )
+    except Exception as e:
+        app_logger.info(f"wkhtmltopdf no disponible o falló ({str(e)}); usando generador ReportLab nativo.")
+        pdf_buffer = generator.generar_pdf_notas_curso(resultado, redondear=redondear)
+        return send_file(
+            pdf_buffer,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/pdf'
+        )
+
+
 @reportes_bp.route('/notas/curso', methods=['POST'])
 @login_required
 def generar_notas_curso():
@@ -435,8 +468,9 @@ def generar_notas_curso():
                 flash('No tiene permisos para generar reportes de este curso', 'danger')
                 return redirect(url_for('reportes.notas_index'))
         
+        redondear = _parse_redondear_flag()
         generator = ReportGenerator()
-        resultado = generator.generar_reporte_notas_curso(curso_id)
+        resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
         
         reporte = Reporte(
             tipo_reporte='CURSO_NOTAS',
@@ -451,34 +485,31 @@ def generar_notas_curso():
         
         if formato == 'excel':
             try:
-                return _enviar_excel_notas_curso(generator, resultado, redondear=_parse_redondear_flag())
+                return _enviar_excel_notas_curso(generator, resultado, redondear=redondear)
             except Exception as e:
                 app_logger.error(f"Error generando Excel de notas de curso: {str(e)}")
                 flash('Ocurrió un error al generar el archivo Excel. Mostrando vista previa web.', 'warning')
-                return resultado['html']
+                return render_template('reportes/vista_previa.html',
+                                     contenido=resultado['html'],
+                                     titulo=reporte.titulo,
+                                     reporte_id=reporte.id,
+                                     reporte=reporte,
+                                     curso_id=curso_id,
+                                     datetime=datetime)
 
         if formato == 'pdf':
             try:
-                config = get_pdf_config()
-                options = {
-                    'page-size': 'A4',
-                    'orientation': 'Landscape',
-                    'margin-top': '.5in',
-                    'margin-right': '.5in',
-                    'margin-bottom': '.5in',
-                    'margin-left': '.5in',
-                    'encoding': "UTF-8"
-                }
-                pdf = pdfkit.from_string(resultado['html'], False, configuration=config, options=options)
-                filename = f"acta_notas_{resultado['curso'].codigo_curso}_{datetime.now().strftime('%Y%m%d')}.pdf"
-                temp = tempfile.NamedTemporaryFile(delete=False, suffix='.pdf')
-                temp.write(pdf)
-                temp.close()
-                return send_file(temp.name, as_attachment=True, download_name=filename)
+                return _enviar_pdf_notas_curso(generator, resultado, redondear=redondear)
             except Exception as e:
-                app_logger.warning(f"Error generando PDF de notas de curso: {str(e)}")
+                app_logger.error(f"Error generando PDF de notas de curso: {str(e)}")
                 flash('Ocurrió un error al generar el PDF. Mostrando vista interactiva.', 'warning')
-                return resultado['html']
+                return render_template('reportes/vista_previa.html',
+                                     contenido=resultado['html'],
+                                     titulo=reporte.titulo,
+                                     reporte_id=reporte.id,
+                                     reporte=reporte,
+                                     curso_id=curso_id,
+                                     datetime=datetime)
         
         return render_template('reportes/vista_previa.html', 
                              contenido=resultado['html'],
@@ -511,6 +542,26 @@ def descargar_excel_curso(curso_id):
     except Exception as e:
         app_logger.error(f"Error descargando Excel de notas de curso {curso_id}: {str(e)}")
         flash('Ocurrió un error al generar el consolidado en Excel.', 'danger')
+        return redirect(url_for('reportes.notas_index'))
+
+@reportes_bp.route('/notas/curso/<int:curso_id>/pdf')
+@login_required
+def descargar_pdf_curso(curso_id):
+    """Descarga directa del acta consolidada de notas de un curso en formato PDF"""
+    try:
+        if current_user.rol in ('docente', 'coordinador'):
+            curso = Curso.query.get(curso_id)
+            if not curso or not curso_pertenece_al_usuario(curso):
+                flash('No tiene permisos para descargar el reporte de este curso', 'danger')
+                return redirect(url_for('reportes.notas_index'))
+
+        redondear = _parse_redondear_flag()
+        generator = ReportGenerator()
+        resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+        return _enviar_pdf_notas_curso(generator, resultado, redondear=redondear)
+    except Exception as e:
+        app_logger.error(f"Error descargando PDF de notas de curso {curso_id}: {str(e)}")
+        flash('Ocurrió un error al generar el acta en PDF.', 'danger')
         return redirect(url_for('reportes.notas_index'))
 
 @reportes_bp.route('/notas/boleta', methods=['POST'])
@@ -607,13 +658,44 @@ def descargar(reporte_id):
         curso_id = reporte.parametros.get('curso_id') if reporte.parametros else None
         if curso_id:
             try:
+                redondear = _parse_redondear_flag()
                 generator = ReportGenerator()
-                resultado = generator.generar_reporte_notas_curso(curso_id)
-                return _enviar_excel_notas_curso(generator, resultado, redondear=_parse_redondear_flag())
+                resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+                return _enviar_excel_notas_curso(generator, resultado, redondear=redondear)
             except Exception as e:
                 app_logger.error(f"Error generando Excel para reporte {reporte_id}: {str(e)}")
                 flash('Ocurrió un error al generar el archivo Excel.', 'danger')
                 return redirect(url_for('reportes.historial'))
+
+    if formato == 'pdf':
+        if reporte.tipo_reporte == 'CURSO_NOTAS':
+            curso_id = reporte.parametros.get('curso_id') if reporte.parametros else None
+            if curso_id:
+                try:
+                    redondear = _parse_redondear_flag()
+                    generator = ReportGenerator()
+                    resultado = generator.generar_reporte_notas_curso(curso_id, redondear=redondear)
+                    return _enviar_pdf_notas_curso(generator, resultado, redondear=redondear)
+                except Exception as e:
+                    app_logger.error(f"Error generando PDF para reporte {reporte_id}: {str(e)}")
+                    flash('Ocurrió un error al generar el archivo PDF.', 'danger')
+                    return redirect(url_for('reportes.historial'))
+        elif reporte.contenido:
+            try:
+                import io
+                config = get_pdf_config()
+                orientacion = 'Landscape' if reporte.tipo_reporte in ('GRUPAL_ASISTENCIA', 'CURSO_NOTAS') else 'Portrait'
+                options = {
+                    'page-size': 'A4',
+                    'orientation': orientacion,
+                    'encoding': 'UTF-8'
+                }
+                pdf_bytes = pdfkit.from_string(reporte.contenido, False, configuration=config, options=options)
+                filename = f"reporte_{reporte.tipo_reporte}_{reporte.id}.pdf"
+                return send_file(io.BytesIO(pdf_bytes), as_attachment=True, download_name=filename, mimetype='application/pdf')
+            except Exception as e:
+                app_logger.warning(f"No se pudo generar PDF para reporte {reporte_id}: {str(e)}")
+                flash('No se pudo convertir el reporte a PDF en este entorno.', 'warning')
 
     # Si el reporte es HTML guardado en DB, podemos intentar reconvertirlo a PDF si se pide
     # Por ahora solo manejamos archivos físicos si existen

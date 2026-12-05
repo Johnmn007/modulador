@@ -556,6 +556,58 @@ class TestIndicadoresLogroEvaluaciones(BaseTestCase):
         self.assertEqual(prom_cell_red.value, 13)
         self.assertEqual(prom_cell_red.number_format, '0')
 
+    def test_descarga_pdf_acta_notas(self):
+        """Verifica la descarga en PDF del acta consolidada por POST, ruta directa y Vista Web (/descargar)"""
+        from app.models import Reporte
+
+        self.login('docente_test@test.com', 'password123')
+
+        # Crear 20 estudiantes para validar también paginación multi-hoja en PDF ReportLab
+        for i in range(2, 22):
+            est = Estudiante(
+                codigo_estudiante=f"2026{i:04d}",
+                nombres=f"Alumno {i:02d}",
+                apellidos=f"Apellido {i:02d}",
+                email=f"pdf_alumno{i}@test.com",
+                activo=True
+            )
+            db.session.add(est)
+            db.session.flush()
+            db.session.add(Inscripcion(estudiante_id=est.id, curso_id=self.curso.id, estado='ACTIVO'))
+        db.session.commit()
+
+        # 1. Servicio directo ReportLab (decimal y redondeado)
+        rep = ReportGenerator()
+        pdf_buf = rep.generar_pdf_notas_curso(self.curso.id, redondear=True)
+        pdf_bytes = pdf_buf.read()
+        self.assertTrue(pdf_bytes.startswith(b'%PDF-'))
+
+        # 2. POST /reportes/notas/curso con formato=pdf
+        resp_post = self.client.post('/reportes/notas/curso', data={
+            'curso_id': self.curso.id,
+            'formato': 'pdf'
+        })
+        self.assertEqual(resp_post.status_code, 200)
+        self.assertEqual(resp_post.mimetype, 'application/pdf')
+        self.assertIn('.pdf', resp_post.headers.get('Content-Disposition', ''))
+        self.assertTrue(resp_post.data.startswith(b'%PDF-'))
+
+        # 3. GET /reportes/notas/curso/<id>/pdf?redondear=1
+        resp_get = self.client.get(f'/reportes/notas/curso/{self.curso.id}/pdf?redondear=1')
+        self.assertEqual(resp_get.status_code, 200)
+        self.assertEqual(resp_get.mimetype, 'application/pdf')
+        self.assertIn('_redondeado_', resp_get.headers.get('Content-Disposition', ''))
+        self.assertTrue(resp_get.data.startswith(b'%PDF-'))
+
+        # 4. Descarga desde Vista Web / Historial: /reportes/descargar/<id>?formato=pdf&redondear=1
+        reporte = Reporte.query.filter_by(tipo_reporte='CURSO_NOTAS').order_by(Reporte.id.desc()).first()
+        self.assertIsNotNone(reporte)
+        resp_dl = self.client.get(f'/reportes/descargar/{reporte.id}?formato=pdf&redondear=1')
+        self.assertEqual(resp_dl.status_code, 200)
+        self.assertEqual(resp_dl.mimetype, 'application/pdf')
+        self.assertTrue(resp_dl.data.startswith(b'%PDF-'))
+
+
 
 
 

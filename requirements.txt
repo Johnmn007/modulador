@@ -97,3 +97,4 @@ PyJWT
 
 pandas
 openpyxl
+reportlab

@@ -30,7 +30,7 @@
         }
 
         .report-header {
-            border-bottom: 2px solid var(--primary);
+            border-bottom: 2px solid #0f172a;
             padding-bottom: 12px;
             margin-bottom: 15px;
             display: table;
@@ -44,7 +44,7 @@
 
         .header-title h1 {
             margin: 0;
-            color: var(--primary);
+            color: #0f172a;
             font-size: 16pt;
             font-weight: bold;
             letter-spacing: -0.5px;
@@ -53,7 +53,7 @@
 
         .header-title p {
             margin: 3px 0 0 0;
-            color: var(--accent);
+            color: #0284c7;
             font-weight: bold;
             text-transform: uppercase;
             font-size: 10pt;
@@ -69,9 +69,9 @@
             display: table;
             width: 100%;
             margin-bottom: 15px;
-            border: 1px solid var(--border);
+            border: 1px solid #cbd5e1;
             border-radius: 6px;
-            background-color: var(--bg-light);
+            background-color: #f8fafc;
             font-size: 9pt;
         }
 
@@ -115,7 +115,7 @@
         }
 
         .data-table th, .data-table td {
-            border: 1px solid var(--border);
+            border: 1px solid #cbd5e1;
             padding: 4px 4px;
             text-align: center;
             vertical-align: middle;
@@ -192,12 +192,12 @@
         }
 
         .nota-aprobada {
-            color: var(--success);
+            color: #15803d;
             font-weight: bold;
         }
 
         .nota-desaprobada {
-            color: var(--danger);
+            color: #b91c1c;
             font-weight: bold;
         }
 
@@ -212,12 +212,12 @@
 
         .badge-aprobado {
             background-color: #dcfce7;
-            color: var(--success);
+            color: #15803d;
         }
 
         .badge-desaprobado {
             background-color: #fee2e2;
-            color: var(--danger);
+            color: #b91c1c;
         }
 
         .badge-dpi {
@@ -412,13 +412,14 @@
                             </td>
                         {% endfor %}
                         <td style="background-color: #f1f5f9; font-weight: bold; font-size: 9pt;">
+                            {% set prom_red = item.promedio_redondeado if item.promedio_redondeado is defined else (item.promedio|round|int) %}
                             <span class="{% if item.promedio >= estadisticas.nota_minima_aprobatoria and item.condicion != 'DPI' %}nota-aprobada{% else %}nota-desaprobada{% endif %} prom-final-val"
                                   data-decimal="{{ "%.1f"|format(item.promedio) }}"
-                                  data-redondeado="{{ item.promedio_redondeado if item.promedio_redondeado is defined else (item.promedio|round|int) }}">
-                                {{ "%.1f"|format(item.promedio) }}
+                                  data-redondeado="{{ prom_red }}">
+                                {{ prom_red if redondear else "%.1f"|format(item.promedio) }}
                             </span>
                         </td>
-                        <td style="font-size: 8pt; {% if item.faltas > item.max_faltas %}color: var(--danger); font-weight: bold;{% endif %}">
+                        <td style="font-size: 8pt; {% if item.faltas > item.max_faltas %}color: #b91c1c; font-weight: bold;{% endif %}">
                             {{ item.faltas }}
                         </td>
                         <td>
@@ -453,15 +454,18 @@
                         </td>
                     </tr>
                     <tr>
+                        {% set pa_red = "%.2f"|format(estadisticas.promedio_aula_redondeado) if estadisticas.promedio_aula_redondeado is defined else "%.2f"|format(estadisticas.promedio_aula) %}
+                        {% set nmax_red = estadisticas.nota_maxima_redondeada if estadisticas.nota_maxima_redondeada is defined else (estadisticas.nota_maxima|round|int) %}
+                        {% set nmin_red = estadisticas.nota_minima_redondeada if estadisticas.nota_minima_redondeada is defined else (estadisticas.nota_minima|round|int) %}
                         <td><strong>Total Inscritos:</strong> {{ estadisticas.total_estudiantes }}</td>
-                        <td><strong>Promedio del Aula:</strong> <span class="stat-prom-aula" data-decimal="{{ "%.2f"|format(estadisticas.promedio_aula) }}" data-redondeado="{{ "%.2f"|format(estadisticas.promedio_aula_redondeado) if estadisticas.promedio_aula_redondeado is defined else "%.2f"|format(estadisticas.promedio_aula) }}">{{ "%.2f"|format(estadisticas.promedio_aula) }}</span></td>
-                        <td><strong>Nota Máxima:</strong> <span class="stat-nota-max" data-decimal="{{ "%.1f"|format(estadisticas.nota_maxima) }}" data-redondeado="{{ estadisticas.nota_maxima_redondeada if estadisticas.nota_maxima_redondeada is defined else (estadisticas.nota_maxima|round|int) }}">{{ "%.1f"|format(estadisticas.nota_maxima) }}</span></td>
-                        <td><strong>Nota Mínima:</strong> <span class="stat-nota-min" data-decimal="{{ "%.1f"|format(estadisticas.nota_minima) }}" data-redondeado="{{ estadisticas.nota_minima_redondeada if estadisticas.nota_minima_redondeada is defined else (estadisticas.nota_minima|round|int) }}">{{ "%.1f"|format(estadisticas.nota_minima) }}</span></td>
+                        <td><strong>Promedio del Aula:</strong> <span class="stat-prom-aula" data-decimal="{{ "%.2f"|format(estadisticas.promedio_aula) }}" data-redondeado="{{ pa_red }}">{{ pa_red if redondear else "%.2f"|format(estadisticas.promedio_aula) }}</span></td>
+                        <td><strong>Nota Máxima:</strong> <span class="stat-nota-max" data-decimal="{{ "%.1f"|format(estadisticas.nota_maxima) }}" data-redondeado="{{ nmax_red }}">{{ nmax_red if redondear else "%.1f"|format(estadisticas.nota_maxima) }}</span></td>
+                        <td><strong>Nota Mínima:</strong> <span class="stat-nota-min" data-decimal="{{ "%.1f"|format(estadisticas.nota_minima) }}" data-redondeado="{{ nmin_red }}">{{ nmin_red if redondear else "%.1f"|format(estadisticas.nota_minima) }}</span></td>
                     </tr>
                     <tr>
                         <td><strong>Aprobados:</strong> <span class="nota-aprobada">{{ estadisticas.aprobados }} ({{ estadisticas.porcentaje_aprobados }}%)</span></td>
                         <td><strong>Desaprobados:</strong> <span class="nota-desaprobada">{{ estadisticas.desaprobados }} ({{ estadisticas.porcentaje_desaprobados }}%)</span></td>
-                        <td colspan="2"><strong>Retirados por DPI (>30% faltas):</strong> <span style="color: var(--danger); font-weight: bold;">{{ estadisticas.dpi }}</span></td>
+                        <td colspan="2"><strong>Retirados por DPI (>30% faltas):</strong> <span style="color: #b91c1c; font-weight: bold;">{{ estadisticas.dpi }}</span></td>
                     </tr>
                 </table>
             </div>
@@ -482,7 +486,7 @@
         <!-- Pie de página -->
         <div class="footer">
             <div style="display: table-cell; text-align: left;">
-                Documento Oficial emitido por SADES. Escala Vigesimal 0-20. Condición DPI según reglamento de inasistencias (>30%).<span class="modo-redondeo-badge" style="display: none; font-weight: bold; color: #0f172a;"> · Promedios finales redondeados.</span>
+                Documento Oficial emitido por SADES. Escala Vigesimal 0-20. Condición DPI según reglamento de inasistencias (>30%).<span class="modo-redondeo-badge" style="display: {{ 'inline' if redondear else 'none' }}; font-weight: bold; color: #0f172a;"> · Promedios finales redondeados.</span>
             </div>
             <div style="display: table-cell; text-align: right;">
                 Página {{ loop.index }} de {{ total_paginas }}

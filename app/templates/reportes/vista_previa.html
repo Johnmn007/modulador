@@ -85,7 +85,10 @@
                     <i class="fas fa-print me-1"></i> Impresión Rápida
                 </button>
                 {% if reporte_id %}
-                <a href="{{ url_for('reportes.descargar', reporte_id=reporte_id) }}" class="btn btn-danger fw-bold shadow-sm">
+                <a id="btn-descargar-pdf"
+                   href="{{ url_for('reportes.descargar', reporte_id=reporte_id, formato='pdf', redondear=0) if es_acta_notas else url_for('reportes.descargar', reporte_id=reporte_id, formato='pdf') }}"
+                   data-base-url="{{ url_for('reportes.descargar', reporte_id=reporte_id, formato='pdf') }}"
+                   class="btn btn-danger fw-bold shadow-sm">
                     <i class="fas fa-file-pdf me-2"></i> Descargar Documento PDF
                 </a>
                 {% if es_acta_notas %}
@@ -323,12 +326,14 @@
                 : '<i class="fas fa-percentage me-1 text-primary"></i> Con Decimales';
         }
 
-        const excelBtn = document.getElementById('btn-descargar-excel');
-        if (excelBtn && excelBtn.dataset.baseUrl) {
-            const base = excelBtn.dataset.baseUrl;
-            const sep = base.includes('?') ? '&' : '?';
-            excelBtn.href = `${base}${sep}redondear=${redondeadoActivo ? '1' : '0'}`;
-        }
+        ['btn-descargar-excel', 'btn-descargar-pdf'].forEach(btnId => {
+            const dlBtn = document.getElementById(btnId);
+            if (dlBtn && dlBtn.dataset.baseUrl) {
+                const base = dlBtn.dataset.baseUrl;
+                const sep = base.includes('?') ? '&' : '?';
+                dlBtn.href = `${base}${sep}redondear=${redondeadoActivo ? '1' : '0'}`;
+            }
+        });
     }
 
     function imprimirFormal() {

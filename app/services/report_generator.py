@@ -272,7 +272,7 @@ class ReportGenerator:
             'meses': meses_data
         }
 
-    def generar_reporte_notas_curso(self, curso_id):
+    def generar_reporte_notas_curso(self, curso_id, redondear=False):
         """Genera acta oficial consolidada de calificaciones para un curso organizada por Indicadores de Logro"""
         curso = Curso.query.get_or_404(curso_id)
         config = cargar_configuracion()
@@ -455,6 +455,7 @@ class ReportGenerator:
             paginas=paginas,
             estadisticas=estadisticas,
             config=config,
+            redondear=redondear,
             fecha_generacion=datetime.now().strftime('%d/%m/%Y %H:%M')
         )
         
@@ -997,6 +998,390 @@ class ReportGenerator:
         wb.save(output)
         output.seek(0)
         return output
+
+    def generar_pdf_notas_curso(self, resultado_o_curso_id, redondear=False):
+        """
+        Genera el Acta Consolidada de Calificaciones en formato PDF (A4 Horizontal)
+        usando ReportLab en memoria, sin depender de binarios externos como wkhtmltopdf.
+        Soporta paginación automática con encabezados repetidos y modo redondeado.
+        """
+        import io
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import cm
+        from reportlab.pdfgen import canvas
+        from reportlab.platypus import (
+            SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, KeepTogether
+        )
+
+        if isinstance(resultado_o_curso_id, (int, str)):
+            resultado = self.generar_reporte_notas_curso(int(resultado_o_curso_id), redondear=redondear)
+        else:
+            resultado = resultado_o_curso_id
+
+        curso = resultado['curso']
+        indicadores = resultado['indicadores']
+        evaluaciones = resultado['evaluaciones']
+        consolidado = resultado['consolidado']
+        estadisticas = resultado['estadisticas']
+        nota_minima = float(estadisticas.get('nota_minima_aprobatoria', 12.5))
+        docente_nombre = (
+            getattr(curso.docente, 'nombre_completo', None)
+            or getattr(curso.docente, 'username', None)
+            if curso.docente else 'No asignado'
+        )
+        fecha_gen = datetime.now().strftime('%d/%m/%Y %H:%M')
+
+        page_size = landscape(A4)
+        margin = 1.0 * cm
+        usable_width = page_size[0] - 2 * margin  # ~785 pt
+
+        class _NumberedCanvas(canvas.Canvas):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self._saved_page_states = []
+
+            def showPage(self):
+                self._saved_page_states.append(dict(self.__dict__))
+                self._startPage()
+
+            def save(self):
+                total_pages = len(self._saved_page_states)
+                for state in self._saved_page_states:
+                    self.__dict__.update(state)
+                    self._draw_footer(total_pages)
+                    super().showPage()
+                super().save()
+
+            def _draw_footer(self, total_pages):
+                self.saveState()
+                self.setStrokeColor(colors.HexColor("#E2E8F0"))
+                self.setLineWidth(0.6)
+                self.line(margin, margin - 6, page_size[0] - margin, margin - 6)
+                self.setFont("Helvetica", 7)
+                self.setFillColor(colors.HexColor("#64748B"))
+                nota_pie = "Documento Oficial emitido por SADES. Escala Vigesimal 0-20. Condición DPI según reglamento (>30%)."
+                if redondear:
+                    nota_pie += " Promedios finales redondeados."
+                self.drawString(margin, margin - 16, nota_pie)
+                self.drawRightString(page_size[0] - margin, margin - 16, f"Página {self._pageNumber} de {total_pages}")
+                self.restoreState()
+
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=page_size,
+            leftMargin=margin,
+            rightMargin=margin,
+            topMargin=margin,
+            bottomMargin=margin + 8,
+            title=f"Acta Consolidada - {curso.nombre_curso}"
+        )
+
+        styles = getSampleStyleSheet()
+        st_title = ParagraphStyle('ActaTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=14, leading=16, textColor=colors.HexColor("#0F172A"))
+        st_sub = ParagraphStyle('ActaSub', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, leading=11, textColor=colors.HexColor("#0284C7"))
+        st_meta = ParagraphStyle('ActaMeta', parent=styles['Normal'], fontName='Helvetica', fontSize=7.5, leading=10, alignment=2, textColor=colors.HexColor("#475569"))
+        st_info = ParagraphStyle('ActaInfo', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=10, textColor=colors.HexColor("#1E293B"))
+        st_th = ParagraphStyle('ActaTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7, leading=8.5, alignment=1, textColor=colors.white)
+        st_th_sm = ParagraphStyle('ActaTHSm', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=6.2, leading=7.5, alignment=1, textColor=colors.white)
+        st_name = ParagraphStyle('ActaName', parent=styles['Normal'], fontName='Helvetica', fontSize=7.2, leading=8.8, textColor=colors.HexColor("#1E293B"))
+        st_stats = ParagraphStyle('ActaStats', parent=styles['Normal'], fontName='Helvetica', fontSize=7.5, leading=9.5, textColor=colors.HexColor("#1E293B"))
+        st_sig = ParagraphStyle('ActaSig', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7.5, leading=9.5, alignment=1, textColor=colors.HexColor("#334155"))
+
+        elements = []
+
+        # 1. Cabecera Oficial
+        titulo_txt = "ACTA CONSOLIDADA DE EVALUACIÓN ACADÉMICA"
+        sub_txt = "SADES — SISTEMA DE GESTIÓN Y SEGUIMIENTO ESTUDIANTIL"
+        if redondear:
+            sub_txt += " (PROMEDIOS REDONDEADOS)"
+        ciclo_cod = curso.ciclo.codigo_ciclo if curso.ciclo else 'N/A'
+        meta_txt = f"<b>Generado:</b> {fecha_gen}<br/><b>Periodo / Ciclo:</b> {ciclo_cod}<br/><b>Semestre Plan:</b> {curso.semestre}"
+
+        header_tbl = Table(
+            [[Paragraph(f"{titulo_txt}<br/>", st_title), Paragraph(meta_txt, st_meta)],
+             [Paragraph(sub_txt, st_sub), ""]],
+            colWidths=[usable_width * 0.72, usable_width * 0.28]
+        )
+        header_tbl.setStyle(TableStyle([
+            ('SPAN', (1, 0), (1, 1)),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LINEBELOW', (0, 1), (-1, 1), 1.5, colors.HexColor("#0F172A")),
+            ('BOTTOMPADDING', (0, 1), (-1, 1), 6),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        elements.append(header_tbl)
+        elements.append(Spacer(1, 6))
+
+        # 2. Panel de Información del Curso
+        info_data = [
+            [
+                Paragraph(f"<b>ASIGNATURA:</b> {curso.nombre_curso} ({curso.codigo_curso})", st_info),
+                Paragraph(f"<b>DOCENTE:</b> {docente_nombre}", st_info),
+                Paragraph(f"<b>CRÉDITOS:</b> {curso.creditos or 0}", st_info),
+            ],
+            [
+                Paragraph(f"<b>SESIONES PROGRAMADAS:</b> {curso.total_sesiones_programadas} ({curso.sesiones_por_semana} sem)", st_info),
+                Paragraph(f"<b>LÍMITE FALTAS PERMITIDAS:</b> {curso.max_faltas_permitidas} (30% DPI)", st_info),
+                Paragraph(f"<b>NOTA MÍNIMA APROBATORIA:</b> {nota_minima:.1f}", st_info),
+            ],
+        ]
+        info_tbl = Table(info_data, colWidths=[usable_width * 0.42, usable_width * 0.34, usable_width * 0.24])
+        info_tbl.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ('BOX', (0, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E1")),
+            ('INNERGRID', (0, 0), (-1, -1), 0.4, colors.HexColor("#E2E8F0")),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(info_tbl)
+        elements.append(Spacer(1, 8))
+
+        # 3. Tabla Principal de Calificaciones
+        eval_cols_total = sum(len(il.evaluaciones) + 1 for il in indicadores)
+        many_evals = len(evaluaciones) > 10
+
+        w_num = 22
+        w_cod = 54
+        w_name = 130 if many_evals else 155
+        w_pf = 42
+        w_faltas = 30
+        w_cond = 62
+        fixed_w = w_num + w_cod + w_name + w_pf + w_faltas + w_cond
+        w_eval_unit = max(24, (usable_width - fixed_w) / max(eval_cols_total, 1))
+
+        # Si hay demasiadas columnas ajustamos nombre para que todo quepa exacto en usable_width
+        if fixed_w + w_eval_unit * eval_cols_total > usable_width:
+            w_name = max(105, usable_width - (w_num + w_cod + w_pf + w_faltas + w_cond + w_eval_unit * eval_cols_total))
+
+        col_widths = [w_num, w_cod, w_name]
+        row1 = [Paragraph("N°", st_th), Paragraph("CÓDIGO", st_th), Paragraph("APELLIDOS Y NOMBRES", st_th)]
+        row2 = ["", "", ""]
+
+        tbl_cmds = [
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('BACKGROUND', (0, 0), (2, 1), colors.HexColor("#0F172A")),
+            ('SPAN', (0, 0), (0, 1)),
+            ('SPAN', (1, 0), (1, 1)),
+            ('SPAN', (2, 0), (2, 1)),
+        ]
+
+        c_ptr = 3
+        subtotal_col_indices = []
+        for il in indicadores:
+            il_span = len(il.evaluaciones) + 1
+            il_label = f"{il.codigo}{' - ' + il.nombre[:14] if il.nombre else ''} ({il.peso:.0f}%)"
+            row1.append(Paragraph(il_label, st_th_sm))
+            for _ in range(il_span - 1):
+                row1.append("")
+            if il_span > 1:
+                tbl_cmds.append(('SPAN', (c_ptr, 0), (c_ptr + il_span - 1, 0)))
+            tbl_cmds.append(('BACKGROUND', (c_ptr, 0), (c_ptr + il_span - 1, 0), colors.HexColor("#0369A1")))
+
+            for ev in il.evaluaciones:
+                row2.append(Paragraph(f"{ev.nombre_evaluacion[:10]}<br/>({ev.peso:.0f}%)", st_th_sm))
+                col_widths.append(w_eval_unit)
+                tbl_cmds.append(('BACKGROUND', (c_ptr, 1), (c_ptr, 1), colors.HexColor("#1E293B")))
+                c_ptr += 1
+
+            row2.append(Paragraph(f"Prom.<br/>{il.codigo}", st_th_sm))
+            col_widths.append(w_eval_unit)
+            tbl_cmds.append(('BACKGROUND', (c_ptr, 1), (c_ptr, 1), colors.HexColor("#0284C7")))
+            subtotal_col_indices.append(c_ptr)
+            c_ptr += 1
+
+        col_pf = c_ptr
+        col_faltas = c_ptr + 1
+        col_cond = c_ptr + 2
+        row1.extend([Paragraph("PROM.<br/>FINAL", st_th_sm), Paragraph("FALTAS", st_th_sm), Paragraph("CONDICIÓN", st_th_sm)])
+        row2.extend(["", "", ""])
+        col_widths.extend([w_pf, w_faltas, w_cond])
+
+        tbl_cmds.extend([
+            ('SPAN', (col_pf, 0), (col_pf, 1)),
+            ('SPAN', (col_faltas, 0), (col_faltas, 1)),
+            ('SPAN', (col_cond, 0), (col_cond, 1)),
+            ('BACKGROUND', (col_pf, 0), (col_pf, 1), colors.HexColor("#0F172A")),
+            ('BACKGROUND', (col_faltas, 0), (col_faltas, 1), colors.HexColor("#475569")),
+            ('BACKGROUND', (col_cond, 0), (col_cond, 1), colors.HexColor("#0F172A")),
+            ('TOPPADDING', (0, 0), (-1, 1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, 1), 4),
+        ])
+
+        table_rows = [row1, row2]
+        nota_font_sz = 6.5 if many_evals else 7.5
+
+        if not consolidado:
+            empty_row = ["No existen estudiantes inscritos activos en este curso."] + [""] * (len(col_widths) - 1)
+            table_rows.append(empty_row)
+            tbl_cmds.append(('SPAN', (0, 2), (-1, 2)))
+            tbl_cmds.append(('TEXTCOLOR', (0, 2), (-1, 2), colors.HexColor("#64748B")))
+            tbl_cmds.append(('TOPPADDING', (0, 2), (-1, 2), 14))
+            tbl_cmds.append(('BOTTOMPADDING', (0, 2), (-1, 2), 14))
+        else:
+            for r_offset, item in enumerate(consolidado, start=2):
+                bg_row = colors.HexColor("#F8FAFC") if (item['num'] % 2 == 0) else colors.white
+                tbl_cmds.append(('BACKGROUND', (0, r_offset), (-1, r_offset), bg_row))
+                tbl_cmds.append(('ALIGN', (2, r_offset), (2, r_offset), 'LEFT'))
+
+                row_cells = [
+                    str(item['num']),
+                    str(item['codigo']),
+                    Paragraph(str(item['nombre_completo']), st_name),
+                ]
+
+                c_idx = 3
+                for bloque in item['bloques_il']:
+                    for n in bloque['notas']:
+                        if n is not None:
+                            row_cells.append(f"{float(n):.1f}")
+                            txt_c = "#15803D" if float(n) >= nota_minima else "#B91C1C"
+                            tbl_cmds.append(('TEXTCOLOR', (c_idx, r_offset), (c_idx, r_offset), colors.HexColor(txt_c)))
+                            tbl_cmds.append(('FONTNAME', (c_idx, r_offset), (c_idx, r_offset), 'Helvetica-Bold'))
+                        else:
+                            row_cells.append("-")
+                            tbl_cmds.append(('TEXTCOLOR', (c_idx, r_offset), (c_idx, r_offset), colors.HexColor("#94A3B8")))
+                        c_idx += 1
+
+                    prom_il = bloque['promedio_il']
+                    if prom_il is not None:
+                        row_cells.append(f"{float(prom_il):.1f}")
+                        txt_c = "#15803D" if float(prom_il) >= nota_minima else "#B91C1C"
+                        tbl_cmds.append(('TEXTCOLOR', (c_idx, r_offset), (c_idx, r_offset), colors.HexColor(txt_c)))
+                        tbl_cmds.append(('FONTNAME', (c_idx, r_offset), (c_idx, r_offset), 'Helvetica-Bold'))
+                    else:
+                        row_cells.append("-")
+                        tbl_cmds.append(('TEXTCOLOR', (c_idx, r_offset), (c_idx, r_offset), colors.HexColor("#94A3B8")))
+                    tbl_cmds.append(('BACKGROUND', (c_idx, r_offset), (c_idx, r_offset), colors.HexColor("#F0F9FF")))
+                    c_idx += 1
+
+                pf_raw = float(item['promedio'])
+                pf_display = str(item.get('promedio_redondeado', self._redondear_nota(pf_raw))) if redondear else f"{pf_raw:.1f}"
+                row_cells.append(pf_display)
+                pf_color = "#15803D" if (pf_raw >= nota_minima and item['condicion'] != 'DPI') else "#B91C1C"
+                tbl_cmds.append(('BACKGROUND', (col_pf, r_offset), (col_pf, r_offset), colors.HexColor("#F1F5F9")))
+                tbl_cmds.append(('TEXTCOLOR', (col_pf, r_offset), (col_pf, r_offset), colors.HexColor(pf_color)))
+                tbl_cmds.append(('FONTNAME', (col_pf, r_offset), (col_pf, r_offset), 'Helvetica-Bold'))
+
+                row_cells.append(str(item['faltas']))
+                if item.get('max_faltas') is not None and item['faltas'] > item['max_faltas']:
+                    tbl_cmds.append(('TEXTCOLOR', (col_faltas, r_offset), (col_faltas, r_offset), colors.HexColor("#B91C1C")))
+                    tbl_cmds.append(('FONTNAME', (col_faltas, r_offset), (col_faltas, r_offset), 'Helvetica-Bold'))
+
+                cond = item['condicion']
+                if cond == 'APROBADO':
+                    row_cells.append("APROBADO")
+                    tbl_cmds.append(('BACKGROUND', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#DCFCE7")))
+                    tbl_cmds.append(('TEXTCOLOR', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#15803D")))
+                elif cond == 'DPI':
+                    row_cells.append("DPI (>30%)")
+                    tbl_cmds.append(('BACKGROUND', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#7F1D1D")))
+                    tbl_cmds.append(('TEXTCOLOR', (col_cond, r_offset), (col_cond, r_offset), colors.white))
+                else:
+                    row_cells.append("DESAPROBADO")
+                    tbl_cmds.append(('BACKGROUND', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#FEE2E2")))
+                    tbl_cmds.append(('TEXTCOLOR', (col_cond, r_offset), (col_cond, r_offset), colors.HexColor("#B91C1C")))
+                tbl_cmds.append(('FONTNAME', (col_cond, r_offset), (col_cond, r_offset), 'Helvetica-Bold'))
+
+                table_rows.append(row_cells)
+
+            tbl_cmds.extend([
+                ('FONTSIZE', (0, 2), (-1, -1), nota_font_sz),
+                ('FONTSIZE', (col_cond, 2), (col_cond, -1), 6.2),
+                ('FONTNAME', (1, 2), (1, -1), 'Courier-Bold'),
+                ('TOPPADDING', (0, 2), (-1, -1), 3),
+                ('BOTTOMPADDING', (0, 2), (-1, -1), 3),
+                ('LEFTPADDING', (0, 2), (-1, -1), 2),
+                ('RIGHTPADDING', (0, 2), (-1, -1), 2),
+                ('LEFTPADDING', (2, 2), (2, -1), 4),
+            ])
+
+        main_tbl = Table(table_rows, colWidths=col_widths, repeatRows=2)
+        main_tbl.setStyle(TableStyle(tbl_cmds))
+        elements.append(main_tbl)
+        elements.append(Spacer(1, 10))
+
+        # 4. Resumen Estadístico y Firmas (juntos sin partirse)
+        prom_aula_disp = (
+            f"{float(estadisticas.get('promedio_aula_redondeado', estadisticas.get('promedio_aula', 0.0))):.2f}"
+            if redondear else f"{float(estadisticas.get('promedio_aula', 0.0)):.2f}"
+        )
+        n_max_disp = (
+            str(estadisticas.get('nota_maxima_redondeada', self._redondear_nota(estadisticas.get('nota_maxima', 0))))
+            if redondear else f"{float(estadisticas.get('nota_maxima', 0)):.1f}"
+        )
+        n_min_disp = (
+            str(estadisticas.get('nota_minima_redondeada', self._redondear_nota(estadisticas.get('nota_minima', 0))))
+            if redondear else f"{float(estadisticas.get('nota_minima', 0)):.1f}"
+        )
+
+        stats_w = usable_width * 0.58
+        stats_tbl = Table([
+            [Paragraph("<b>RESUMEN ESTADÍSTICO DEL RENDIMIENTO ACADÉMICO</b>", st_stats), "", "", ""],
+            [
+                Paragraph(f"<b>Total Inscritos:</b> {estadisticas.get('total_estudiantes', 0)}", st_stats),
+                Paragraph(f"<b>Promedio Aula:</b> {prom_aula_disp}", st_stats),
+                Paragraph(f"<b>Nota Máxima:</b> {n_max_disp}", st_stats),
+                Paragraph(f"<b>Nota Mínima:</b> {n_min_disp}", st_stats),
+            ],
+            [
+                Paragraph(f"<b>Aprobados:</b> <font color='#15803D'><b>{estadisticas.get('aprobados', 0)} ({estadisticas.get('porcentaje_aprobados', 0):.1f}%)</b></font>", st_stats),
+                Paragraph(f"<b>Desaprobados:</b> <font color='#B91C1C'><b>{estadisticas.get('desaprobados', 0)} ({estadisticas.get('porcentaje_desaprobados', 0):.1f}%)</b></font>", st_stats),
+                Paragraph(f"<b>Retirados DPI (&gt;30%):</b> <font color='#B91C1C'><b>{estadisticas.get('dpi', 0)}</b></font>", st_stats),
+                "",
+            ],
+        ], colWidths=[stats_w * 0.26, stats_w * 0.28, stats_w * 0.23, stats_w * 0.23])
+        stats_tbl.setStyle(TableStyle([
+            ('SPAN', (0, 0), (3, 0)),
+            ('SPAN', (2, 2), (3, 2)),
+            ('BACKGROUND', (0, 0), (3, 0), colors.HexColor("#E2E8F0")),
+            ('BACKGROUND', (0, 2), (3, 2), colors.HexColor("#F8FAFC")),
+            ('BOX', (0, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E1")),
+            ('INNERGRID', (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 5),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+        ]))
+
+        sigs_w = usable_width * 0.40
+        sigs_tbl = Table([
+            ["", ""],
+            [
+                Paragraph(f"{docente_nombre}<br/>Firma del Docente", st_sig),
+                Paragraph("Dirección Académica / Coordinación<br/>Sello y V°B° Institucional", st_sig),
+            ],
+        ], colWidths=[sigs_w * 0.48, sigs_w * 0.48], rowHeights=[28, 28])
+        sigs_tbl.setStyle(TableStyle([
+            ('LINEABOVE', (0, 1), (0, 1), 0.8, colors.HexColor("#334155")),
+            ('LINEABOVE', (1, 1), (1, 1), 0.8, colors.HexColor("#334155")),
+            ('VALIGN', (0, 1), (-1, 1), 'TOP'),
+            ('TOPPADDING', (0, 1), (-1, 1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ]))
+
+        bottom_tbl = Table([[stats_tbl, sigs_tbl]], colWidths=[usable_width * 0.60, usable_width * 0.40])
+        bottom_tbl.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'BOTTOM'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        elements.append(KeepTogether([bottom_tbl]))
+
+        doc.build(elements, canvasmaker=_NumberedCanvas)
+        buf.seek(0)
+        return buf
 
     def generar_reporte_boleta_estudiante(self, estudiante_id, semestre=None):
         """Genera boleta oficial de calificaciones de un estudiante para un semestre"""

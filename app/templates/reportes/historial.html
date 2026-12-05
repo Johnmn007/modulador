@@ -56,8 +56,8 @@
                                            class="btn btn-sm btn-outline-primary border-2 fw-bold px-3 shadow-sm">
                                             <i class="fas fa-eye me-1"></i> Ver
                                         </a>
-                                        {% if reporte.archivo_path %}
-                                        <a href="{{ url_for('reportes.descargar', reporte_id=reporte.id) }}" 
+                                        {% if reporte.archivo_path or reporte.tipo_reporte == 'CURSO_NOTAS' %}
+                                        <a href="{{ url_for('reportes.descargar', reporte_id=reporte.id, formato='pdf') }}" 
                                            class="btn btn-sm btn-danger border-0 fw-bold px-3 shadow-sm" title="Descargar PDF">
                                             <i class="fas fa-file-pdf"></i>
                                         </a>
