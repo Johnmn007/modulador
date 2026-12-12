@@ -974,6 +974,7 @@ def consolidado_curso(curso_id):
             promedio_final = 0.0
             
         consolidado.append({
+            'inscripcion_id': ins.id,
             'estudiante': f"{ins.estudiante.apellidos} {ins.estudiante.nombres}",
             'codigo': ins.estudiante.codigo_estudiante,
             'bloques_il': bloques_il,
@@ -984,6 +985,105 @@ def consolidado_curso(curso_id):
                          curso=curso,
                          indicadores=indicadores,
                          consolidado=consolidado)
+
+@evaluaciones_bp.route('/curso/<int:curso_id>/consolidado/guardar', methods=['POST'])
+@login_required
+@roles_required('administrador', 'coordinador', 'docente')
+def guardar_consolidado_curso(curso_id):
+    """Guarda las calificaciones editadas inline en la matriz del curso."""
+    from app.models import Inscripcion, Evaluacion, Nota
+    from app.services.seguimiento_service import SeguimientoService
+
+    curso = Curso.query.get_or_404(curso_id)
+
+    if current_user.rol in ('docente', 'coordinador'):
+        if not curso_pertenece_al_usuario(curso):
+            flash('No tiene permisos para editar el consolidado de este curso', 'danger')
+            return redirect(url_for('evaluaciones.index'))
+
+    inscripciones = Inscripcion.query.filter_by(curso_id=curso_id, estado='ACTIVO').all()
+    inscripciones_por_id = {ins.id: ins for ins in inscripciones}
+    evaluaciones_por_id = {ev.id: ev for ev in Evaluacion.query.filter_by(curso_id=curso_id).all()}
+
+    notas_existentes = {
+        (n.inscripcion_id, n.evaluacion_id): n
+        for n in Nota.query.join(Inscripcion).filter(Inscripcion.curso_id == curso_id).all()
+    }
+
+    guardadas = 0
+    eliminadas = 0
+    errores = 0
+    estudiantes_afectados = set()
+
+    for key, valor in request.form.items():
+        if not key.startswith('nota_'):
+            continue
+
+        try:
+            _, inscripcion_id_str, evaluacion_id_str = key.split('_', 2)
+            inscripcion_id = int(inscripcion_id_str)
+            evaluacion_id = int(evaluacion_id_str)
+        except (TypeError, ValueError):
+            continue
+
+        inscripcion = inscripciones_por_id.get(inscripcion_id)
+        evaluacion = evaluaciones_por_id.get(evaluacion_id)
+        if not inscripcion or not evaluacion:
+            continue
+
+        valor = (valor or '').strip()
+        nota_obj = notas_existentes.get((inscripcion_id, evaluacion_id))
+
+        if valor == '':
+            if nota_obj:
+                db.session.delete(nota_obj)
+                eliminadas += 1
+                estudiantes_afectados.add(inscripcion.estudiante_id)
+            continue
+
+        try:
+            nota_float = float(valor.replace(',', '.'))
+        except ValueError:
+            errores += 1
+            continue
+
+        nota_float = max(0.0, min(20.0, nota_float))
+        if nota_obj:
+            nota_obj.nota = nota_float
+            nota_obj.fecha_registro = datetime.now(timezone.utc).date()
+        else:
+            db.session.add(Nota(
+                inscripcion_id=inscripcion_id,
+                evaluacion_id=evaluacion_id,
+                nota=nota_float,
+                fecha_registro=datetime.now(timezone.utc).date()
+            ))
+        guardadas += 1
+        estudiantes_afectados.add(inscripcion.estudiante_id)
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash('No se pudieron guardar las calificaciones. Intente nuevamente.', 'danger')
+        return redirect(url_for('evaluaciones.consolidado_curso', curso_id=curso_id))
+
+    for estudiante_id in estudiantes_afectados:
+        try:
+            SeguimientoService.recalcular_estudiante(estudiante_id)
+        except Exception:
+            pass
+
+    if guardadas or eliminadas:
+        mensaje = f'Consolidado actualizado: {guardadas} notas guardadas, {eliminadas} notas eliminadas.'
+        if errores:
+            mensaje += f' {errores} valores no válidos fueron ignorados.'
+        flash(mensaje, 'success' if not errores else 'warning')
+    else:
+        flash('No se detectaron cambios para guardar.', 'info')
+
+    return redirect(url_for('evaluaciones.consolidado_curso', curso_id=curso_id))
+
 
 @evaluaciones_bp.route('/api/cursos/<int:curso_id>/indicadores')
 @login_required

@@ -67,22 +67,16 @@
                             <div class="col-sm-8">{{ asistencia.fecha.strftime('%d/%m/%Y') }}</div>
                         </div>
                         <div class="row mb-3">
-                            <div class="col-sm-4 fw-bold">Asistencia:</div>
+                            <div class="col-sm-4 fw-bold">Estado:</div>
                             <div class="col-sm-8">
-                                {% if asistencia.presente %}
-                                <span class="badge bg-success">Presente</span>
+                                {% if asistencia.es_institucional %}
+                                <span class="badge bg-info text-dark"><i class="fas fa-calendar-times me-1"></i>Suspendida ({{ asistencia.motivo_institucional or 'Institucional' }})</span>
+                                {% elif asistencia.justificado %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-notes-medical me-1"></i>Justificado</span>
+                                {% elif asistencia.presente %}
+                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>Presente</span>
                                 {% else %}
-                                <span class="badge bg-danger">Ausente</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                        <div class="row mb-3">
-                            <div class="col-sm-4 fw-bold">Justificado:</div>
-                            <div class="col-sm-8">
-                                {% if asistencia.justificado %}
-                                <span class="badge bg-warning text-dark">Sí</span>
-                                {% else %}
-                                <span class="badge bg-secondary">No</span>
+                                <span class="badge bg-danger"><i class="fas fa-times me-1"></i>Ausente</span>
                                 {% endif %}
                             </div>
                         </div>

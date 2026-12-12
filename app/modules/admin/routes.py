@@ -76,13 +76,11 @@ def configuracion():
                 'porcentaje_asistencia_minimo': form.porcentaje_asistencia_minimo.data
             }
             
-            total_pesos = (nueva_config['peso_rendimiento'] + 
-                          nueva_config['peso_asistencia'] + 
-                          nueva_config['peso_distribucion'] +
-                          nueva_config['peso_historial'])
-            
-            if abs(total_pesos - 1.0) > 0.01:
-                flash(f'Los pesos de los factores deben sumar exactamente 1.0 (Suma actual: {total_pesos:.2f})', 'danger')
+            es_valida, errores = validar_configuracion(nueva_config)
+
+            if not es_valida:
+                for error in errores:
+                    flash(error, 'danger')
             else:
                 guardar_configuracion(nueva_config)
                 flash('Configuración institucional actualizada exitosamente', 'success')

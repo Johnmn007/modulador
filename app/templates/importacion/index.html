@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Importación masiva - SADES{% endblock %}
 
 {% block content %}
@@ -25,14 +25,14 @@
                     </div>
                     <div class="card-body p-4 d-flex flex-column">
                         <p class="small text-muted mb-4">Sincroniza el padrón de alumnos con la base de datos institucional.</p>
-                        <form method="POST" action="{{ url_for('importacion.importar_estudiantes') }}" enctype="multipart/form-data" class="mt-auto">
+                        <form method="POST" action="{{ url_for('importacion.previsualizar', tipo='estudiantes') }}" enctype="multipart/form-data" class="mt-auto">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-muted text-uppercase">Archivo .xlsx / .csv</label>
                                 <input class="form-control form-control-sm border-dashed" type="file" name="archivo" required>
                             </div>
                             <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Cargar alumnos</button>
+                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Previsualizar alumnos</button>
                                 <a href="{{ url_for('importacion.descargar_plantilla', tipo='estudiantes') }}" class="btn btn-light btn-sm text-primary fw-bold">
                                     <i class="fas fa-download me-1"></i> Descargar Plantilla
                                 </a>
@@ -51,14 +51,14 @@
                     </div>
                     <div class="card-body p-4 d-flex flex-column">
                         <p class="small text-muted mb-4">Importa la oferta académica y códigos de curso para el nuevo ciclo.</p>
-                        <form method="POST" action="{{ url_for('importacion.importar_cursos') }}" enctype="multipart/form-data" class="mt-auto">
+                        <form method="POST" action="{{ url_for('importacion.previsualizar', tipo='cursos') }}" enctype="multipart/form-data" class="mt-auto">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-muted text-uppercase">Archivo .xlsx / .csv</label>
                                 <input class="form-control form-control-sm border-dashed" type="file" name="archivo" required>
                             </div>
                             <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Cargar cursos</button>
+                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Previsualizar cursos</button>
                                 <a href="{{ url_for('importacion.descargar_plantilla', tipo='cursos') }}" class="btn btn-light btn-sm text-primary fw-bold">
                                     <i class="fas fa-download me-1"></i> Descargar Plantilla
                                 </a>
@@ -77,14 +77,14 @@
                     </div>
                     <div class="card-body p-4 d-flex flex-column">
                         <p class="small text-muted mb-4">Carga masiva de notas finales o parciales para análisis de riesgo.</p>
-                        <form method="POST" action="{{ url_for('importacion.importar_notas') }}" enctype="multipart/form-data" class="mt-auto">
+                        <form method="POST" action="{{ url_for('importacion.previsualizar', tipo='notas') }}" enctype="multipart/form-data" class="mt-auto">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-muted text-uppercase">Archivo .xlsx / .csv</label>
                                 <input class="form-control form-control-sm border-dashed" type="file" name="archivo" required>
                             </div>
                             <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Cargar notas</button>
+                                <button type="submit" class="btn btn-primary fw-bold"><i class="fas fa-cloud-upload-alt me-2"></i> Previsualizar notas</button>
                                 <a href="{{ url_for('importacion.descargar_plantilla', tipo='notas') }}" class="btn btn-light btn-sm text-primary fw-bold">
                                     <i class="fas fa-download me-1"></i> Descargar Plantilla
                                 </a>
@@ -143,7 +143,6 @@
 
 <style>
     .bg-navy { background-color: #0f172a !important; }
-    .bg-cyan { background-color: #06b6d4 !important; }
     .border-dashed { border-style: dashed !important; border-width: 2px !important; }
 </style>
 {% endblock %}

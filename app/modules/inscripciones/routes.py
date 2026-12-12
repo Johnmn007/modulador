@@ -20,85 +20,48 @@ def matricula_masiva():
     if form.validate_on_submit():
         try:
             from app.services.config_service import get_ciclo_activo
-            
+
             ciclo = get_ciclo_activo()
             if not ciclo:
                 flash('No hay un ciclo activo configurado. Debe configurar el ciclo primero.', 'danger')
                 return render_template('inscripciones/matricula_masiva.html', form=form)
-            
-            periodo_actual = ciclo.codigo_ciclo
-            
-            # El form.semestre.data en realidad trae el Nivel de Malla (ej. 'I', 'II')
+
             nivel_malla = form.semestre.data
             grupo = form.grupo_estudiantes.data
             fecha_inscripcion = form.fecha_inscripcion.data
             estado = form.estado.data
-            
-            # Buscar cursos de ese nivel, PERO QUE PERTENEZCAN AL CICLO ACTUAL
-            cursos_semestre = Curso.query.filter_by(semestre=nivel_malla, ciclo_id=ciclo.id, activo=True).all()
-            
+
+            cursos_semestre = Curso.query.filter_by(
+                semestre=nivel_malla, ciclo_id=ciclo.id, activo=True
+            ).order_by(Curso.nombre_curso).all()
+
             if not cursos_semestre:
-                flash(f'No hay cursos registrados para el nivel {nivel_malla} en el ciclo {periodo_actual}', 'warning')
+                flash(f'No hay cursos registrados para el nivel {nivel_malla} en el ciclo {ciclo.codigo_ciclo}', 'warning')
                 return render_template('inscripciones/matricula_masiva.html', form=form)
-            
-            # Obtener estudiantes según criterio
-            if grupo == 'todos':
-                estudiantes = Estudiante.query.filter_by(activo=True).order_by(Estudiante.apellidos, Estudiante.nombres).all()
-            else:  # 'nuevos'
-                # Estudiantes sin ninguna inscripción en el ciclo actual
-                estudiantes_subquery = db.session.query(Inscripcion.estudiante_id)\
-                    .join(Curso).filter(Curso.ciclo_id == ciclo.id).subquery()
-                estudiantes = Estudiante.query.filter(
-                    Estudiante.activo.is_(True),
-                    ~Estudiante.id.in_(estudiantes_subquery)
-                ).order_by(Estudiante.apellidos, Estudiante.nombres).all()
-            
+
+            estudiantes = _estudiantes_para_matricula(grupo, ciclo.id)
             if not estudiantes:
                 flash('No hay estudiantes que cumplan con el criterio seleccionado', 'warning')
                 return render_template('inscripciones/matricula_masiva.html', form=form)
-            
-            # Procesar matrícula masiva
-            matriculas_creadas = 0
-            matriculas_actualizadas = 0
-            
-            for estudiante in estudiantes:
-                for curso in cursos_semestre:
-                    # Verificar si ya existe la inscripción
-                    inscripcion_existente = Inscripcion.query.filter_by(
-                        estudiante_id=estudiante.id,
-                        curso_id=curso.id
-                    ).first()
-                    
-                    if inscripcion_existente:
-                        # Actualizar estado si existe
-                        inscripcion_existente.estado = estado
-                        inscripcion_existente.fecha_inscripcion = fecha_inscripcion
-                        matriculas_actualizadas += 1
-                    else:
-                        # Crear nueva inscripción
-                        nueva_inscripcion = Inscripcion(
-                            estudiante_id=estudiante.id,
-                            curso_id=curso.id,
-                            fecha_inscripcion=fecha_inscripcion,
-                            estado=estado
-                        )
-                        db.session.add(nueva_inscripcion)
-                        matriculas_creadas += 1
-            
-            db.session.commit()
-            
-            flash(
-                f'✅ Matrícula masiva completada: '
-                f'{matriculas_creadas} nuevas inscripciones, '
-                f'{matriculas_actualizadas} actualizadas. '
-                f'({len(estudiantes)} estudiantes × {len(cursos_semestre)} cursos)',
-                'success'
+
+            resumen = _detalle_matricula(estudiantes, cursos_semestre)
+
+            return render_template(
+                'inscripciones/matricula_masiva_preview.html',
+                form=form,
+                ciclo=ciclo,
+                nivel_malla=nivel_malla,
+                grupo=grupo,
+                fecha_inscripcion=fecha_inscripcion,
+                estado=estado,
+                resumen=resumen,
+                total_estudiantes=len(estudiantes),
+                estudiantes_muestra=estudiantes[:15],
             )
-            return redirect(url_for('inscripciones.index'))
-            
+
         except Exception as e:
             db.session.rollback()
-            flash(f'Error en matrícula masiva: {str(e)}', 'danger')
+            flash(f'Error al previsualizar la matrícula: {str(e)}', 'danger')
     
     # Para GET request, establecer fecha actual como default
     if request.method == 'GET':
@@ -108,6 +71,143 @@ def matricula_masiva():
 
 
 
+
+
+def _estudiantes_para_matricula(grupo, ciclo_id):
+    """Estudiantes activos según el criterio de matrícula masiva."""
+    if grupo == 'todos':
+        return Estudiante.query.filter_by(activo=True)\
+            .order_by(Estudiante.apellidos, Estudiante.nombres).all()
+
+    estudiantes_subquery = db.session.query(Inscripcion.estudiante_id)\
+        .join(Curso).filter(Curso.ciclo_id == ciclo_id).subquery()
+    return Estudiante.query.filter(
+        Estudiante.activo.is_(True),
+        ~Estudiante.id.in_(estudiantes_subquery)
+    ).order_by(Estudiante.apellidos, Estudiante.nombres).all()
+
+
+def _pares_inscritos(estudiantes, cursos):
+    est_ids = [est.id for est in estudiantes]
+    curso_ids = [curso.id for curso in cursos]
+    if not est_ids or not curso_ids:
+        return set()
+    filas = db.session.query(Inscripcion.estudiante_id, Inscripcion.curso_id).filter(
+        Inscripcion.estudiante_id.in_(est_ids),
+        Inscripcion.curso_id.in_(curso_ids)
+    ).all()
+    return {(fila[0], fila[1]) for fila in filas}
+
+
+def _detalle_matricula(estudiantes, cursos):
+    """Resumen por curso de altas nuevas e inscripciones ya existentes."""
+    inscritos = _pares_inscritos(estudiantes, cursos)
+    detalle = []
+    total_nuevas = 0
+    total_existentes = 0
+    for curso in cursos:
+        existentes_curso = sum(1 for est in estudiantes if (est.id, curso.id) in inscritos)
+        nuevas_curso = len(estudiantes) - existentes_curso
+        total_nuevas += nuevas_curso
+        total_existentes += existentes_curso
+        detalle.append({
+            'curso': curso,
+            'nuevas': nuevas_curso,
+            'existentes': existentes_curso,
+        })
+    return {
+        'detalle': detalle,
+        'nuevas': total_nuevas,
+        'existentes': total_existentes,
+    }
+
+
+@inscripciones_bp.route('/matricula-masiva/confirmar', methods=['POST'])
+@login_required
+@roles_required('administrador', 'coordinador')
+def matricula_masiva_confirmar():
+    """Confirma la matrícula masiva con los cursos seleccionados en el preview."""
+    from app.services.config_service import get_ciclo_activo
+
+    try:
+        ciclo = get_ciclo_activo()
+        if not ciclo:
+            flash('No hay un ciclo activo configurado. Debe configurar el ciclo primero.', 'danger')
+            return redirect(url_for('inscripciones.matricula_masiva'))
+
+        nivel_malla = request.form.get('semestre')
+        grupo = request.form.get('grupo_estudiantes')
+        fecha_str = request.form.get('fecha_inscripcion')
+        estado = request.form.get('estado', 'ACTIVO')
+        cursos_ids = request.form.getlist('cursos', type=int)
+
+        if not nivel_malla or not grupo or not fecha_str or not cursos_ids:
+            flash('Debe seleccionar al menos un curso y completar los datos.', 'warning')
+            return redirect(url_for('inscripciones.matricula_masiva'))
+
+        try:
+            fecha_inscripcion = datetime.strptime(fecha_str, '%Y-%m-%d').date()
+        except ValueError:
+            flash('La fecha de matrícula no es válida.', 'danger')
+            return redirect(url_for('inscripciones.matricula_masiva'))
+
+        cursos = Curso.query.filter(
+            Curso.id.in_(cursos_ids),
+            Curso.semestre == nivel_malla,
+            Curso.ciclo_id == ciclo.id,
+            Curso.activo.is_(True)
+        ).order_by(Curso.nombre_curso).all()
+
+        if not cursos:
+            flash('Los cursos seleccionados no pertenecen al nivel y ciclo indicados.', 'danger')
+            return redirect(url_for('inscripciones.matricula_masiva'))
+
+        estudiantes = _estudiantes_para_matricula(grupo, ciclo.id)
+        if not estudiantes:
+            flash('No hay estudiantes que cumplan con el criterio seleccionado.', 'warning')
+            return redirect(url_for('inscripciones.matricula_masiva'))
+
+        inscripciones_existentes = {
+            (ins.estudiante_id, ins.curso_id): ins
+            for ins in Inscripcion.query.filter(
+                Inscripcion.estudiante_id.in_([est.id for est in estudiantes]),
+                Inscripcion.curso_id.in_([curso.id for curso in cursos])
+            ).all()
+        }
+
+        matriculas_creadas = 0
+        matriculas_actualizadas = 0
+
+        for estudiante in estudiantes:
+            for curso in cursos:
+                existente = inscripciones_existentes.get((estudiante.id, curso.id))
+                if existente:
+                    existente.estado = estado
+                    existente.fecha_inscripcion = fecha_inscripcion
+                    matriculas_actualizadas += 1
+                else:
+                    db.session.add(Inscripcion(
+                        estudiante_id=estudiante.id,
+                        curso_id=curso.id,
+                        fecha_inscripcion=fecha_inscripcion,
+                        estado=estado
+                    ))
+                    matriculas_creadas += 1
+
+        db.session.commit()
+
+        flash(
+            f'Matrícula masiva completada: {matriculas_creadas} nuevas inscripciones, '
+            f'{matriculas_actualizadas} actualizadas '
+            f'({len(estudiantes)} estudiantes × {len(cursos)} cursos).',
+            'success'
+        )
+        return redirect(url_for('inscripciones.index'))
+
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error en matrícula masiva: {str(e)}', 'danger')
+        return redirect(url_for('inscripciones.matricula_masiva'))
 
 
 @inscripciones_bp.route('/')

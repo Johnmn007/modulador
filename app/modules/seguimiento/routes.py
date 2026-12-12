@@ -4,7 +4,7 @@ from . import seguimiento_bp
 from app.extensions import db
 from app.models import SeguimientoRiesgo, Estudiante, Ciclo
 from app.services.seguimiento_service import SeguimientoService
-from app.services.config_service import cargar_configuracion, get_ciclo_activo
+from app.services.config_service import cargar_configuracion, get_ciclo_activo, obtener_semestre_actual
 from app.services.riesgo_calculator_v2 import CalculatorRiesgoIntrasemestral
 from app.decorators import roles_required
 
@@ -23,7 +23,7 @@ def calcular_riesgo():
     """Ejecutar cálculo de riesgo para todos los estudiantes"""
     # OBTENER SEMESTRE DE CONFIGURACIÓN
     config = cargar_configuracion()
-    semestre_defecto = config.get('semestre_actual', '2025-1')
+    semestre_defecto = config.get('semestre_actual') or obtener_semestre_actual()
     semestre = request.form.get('semestre', semestre_defecto)
     
     success, message = SeguimientoService.recalcular_riesgo_semestre(semestre)
@@ -41,7 +41,7 @@ def resultados():
     """Mostrar resultados del cálculo de riesgo"""
     config = cargar_configuracion()
     ciclo = get_ciclo_activo()
-    semestre_actual = ciclo.codigo_ciclo if ciclo else config.get('semestre_actual', '2025-1')
+    semestre_actual = ciclo.codigo_ciclo if ciclo else (config.get('semestre_actual') or obtener_semestre_actual())
 
     # Estadísticas de riesgo del semestre actual
     stats_query = db.session.query(
@@ -107,7 +107,7 @@ def calcular_estudiante(estudiante_id):
     try:
         # OBTENER SEMESTRE DE CONFIGURACIÓN
         config = cargar_configuracion()
-        semestre_defecto = config.get('semestre_actual', '2025-1')
+        semestre_defecto = config.get('semestre_actual') or obtener_semestre_actual()
         semestre = request.args.get('semestre', semestre_defecto)
         estudiante = Estudiante.query.get_or_404(estudiante_id)
         

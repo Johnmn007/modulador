@@ -8,17 +8,17 @@
         <!-- Hero Section -->
         <div class="card bg-primary text-white border-0 shadow-lg mb-5 overflow-hidden position-relative rounded-4" style="background: linear-gradient(135deg, var(--primary-light), var(--primary-color));">
             <div class="position-absolute top-0 end-0 opacity-10 p-4">
-                <i class="fas fa-chart-network fa-10x" style="transform: rotate(-15deg) translateY(-20px);"></i>
+                <i class="fas fa-chart-line fa-10x" style="transform: rotate(-15deg) translateY(-20px);"></i>
             </div>
             <div class="card-body p-5 position-relative z-index-1">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div>
-                        <h2 class="fw-bold mb-2 display-6" style="font-family: 'Outfit', sans-serif;">Hola, {{ current_user.username }} 👋</h2>
+                        <h2 class="fw-bold mb-2 display-6" style="font-family: 'Outfit', sans-serif;">Hola, {{ current_user.username }}</h2>
                         <p class="mb-0 text-white-50 fs-5">Resumen analítico de rendimiento estudiantil para este ciclo.</p>
                     </div>
                     <div class="text-end">
                         <span class="badge bg-white bg-opacity-25 text-white border-0 py-2 px-4 rounded-pill shadow-sm d-inline-flex align-items-center fs-6">
-                            <i class="fas fa-calendar-alt me-2 text-info"></i> Semestre: <strong class="ms-2">{{ config.semestre_actual if config and config.semestre_actual else 'N/A' }}</strong>
+                            <i class="fas fa-calendar-alt me-2 text-info"></i> Semestre: <strong class="ms-2">{{ semestre_actual if semestre_actual else 'N/A' }}</strong>
                         </span>
                     </div>
                 </div>
@@ -42,7 +42,7 @@
                         </div>
                         <div class="mt-3 d-flex align-items-center text-sm">
                             <span class="text-success fw-bold bg-success bg-opacity-10 px-2 py-1 rounded-3 small">
-                                <i class="fas fa-arrow-up me-1"></i> Activos
+                                <i class="fas fa-check-circle me-1"></i> Activos
                             </span>
                         </div>
                     </div>
@@ -86,30 +86,248 @@
                         </div>
                         <div class="mt-3 d-flex align-items-center text-sm">
                             <span class="text-danger fw-bold bg-danger bg-opacity-10 px-2 py-1 rounded-3 small">
-                                <i class="fas fa-exclamation-circle me-1"></i> Requieren Atención
+                                <i class="fas fa-exclamation-circle me-1"></i> Del ciclo actual
                             </span>
                         </div>
                     </div>
                 </div>
             </div>
             
-            <!-- Registros (Total Data) -->
+            <!-- Cobertura de seguimiento -->
             <div class="col-12 col-sm-6 col-xl-3">
                 <div class="card border-0 shadow-sm h-100 hover-lift">
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between align-items-start mb-3">
                             <div>
-                                <h6 class="text-muted fw-semibold text-uppercase tracking-wide mb-1" style="font-size: 0.75rem; letter-spacing: 1px;">Volumen Data</h6>
-                                <h2 class="fw-bold m-0 text-dark">{{ total_estudiantes + total_cursos }}</h2>
+                                <h6 class="text-muted fw-semibold text-uppercase tracking-wide mb-1" style="font-size: 0.75rem; letter-spacing: 1px;">Con Seguimiento</h6>
+                                <h2 class="fw-bold m-0 text-dark">{{ estudiantes_con_seguimiento }}</h2>
                             </div>
                             <div class="icon-shape bg-success bg-opacity-10 text-success">
-                                <i class="fas fa-database"></i>
+                                <i class="fas fa-user-check"></i>
                             </div>
                         </div>
                         <div class="mt-3 d-flex align-items-center text-sm">
                             <span class="text-success fw-bold bg-success bg-opacity-10 px-2 py-1 rounded-3 small">
-                                <i class="fas fa-check-circle me-1"></i> Procesados
+                                <i class="fas fa-chart-simple me-1"></i> Con cálculo de riesgo
                             </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Widgets analíticos -->
+        <div class="row g-4 mb-4">
+            <!-- Distribución de riesgo -->
+            <div class="col-12 col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4 d-flex justify-content-between align-items-center">
+                        <h5 class="fw-bold m-0" style="font-family: 'Outfit', sans-serif;">Distribución de Riesgo</h5>
+                        <a href="{{ url_for('seguimiento.index') }}" class="small fw-semibold text-decoration-none">Ver detalle <i class="fas fa-arrow-right ms-1"></i></a>
+                    </div>
+                    <div class="card-body p-4">
+                        {% if total_seguimientos %}
+                            {% for item in distribucion_riesgo %}
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="small fw-semibold">{{ item.etiqueta }}</span>
+                                    <span class="small text-muted">{{ item.cantidad }} ({{ item.porcentaje }}%)</span>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar bg-{{ item.clase }}" role="progressbar" style="width: {{ item.porcentaje }}%" aria-valuenow="{{ item.porcentaje }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                            <p class="small text-muted mb-0 mt-3"><i class="fas fa-users me-1"></i> {{ total_seguimientos }} estudiantes con cálculo de riesgo.</p>
+                        {% else %}
+                            <div class="text-center py-4 text-muted">
+                                <i class="fas fa-chart-pie fa-2x mb-3 opacity-50"></i>
+                                <p class="mb-0 small">Aún no hay cálculos de riesgo para este ciclo.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Asistencia del ciclo -->
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <h6 class="text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 1px;">Asistencia</h6>
+                        <div class="d-flex align-items-end gap-2 mb-2">
+                            <h2 class="fw-bold m-0 text-dark">{{ asistencia_resumen.porcentaje_presente }}%</h2>
+                            <span class="small text-muted mb-1">presentes</span>
+                        </div>
+                        {% if asistencia_resumen.total %}
+                        <div class="progress mb-3" style="height: 10px;">
+                            <div class="progress-bar bg-success" style="width: {{ asistencia_resumen.porcentaje_presente }}%"></div>
+                            <div class="progress-bar bg-warning" style="width: {{ asistencia_resumen.porcentaje_justificado }}%"></div>
+                            <div class="progress-bar bg-danger" style="width: {{ asistencia_resumen.porcentaje_ausente }}%"></div>
+                        </div>
+                        <div class="mt-auto small">
+                            <div class="d-flex justify-content-between mb-1"><span class="text-success fw-semibold">Presentes</span><span>{{ asistencia_resumen.presentes }}</span></div>
+                            <div class="d-flex justify-content-between mb-1"><span class="text-warning fw-semibold">Justificadas</span><span>{{ asistencia_resumen.justificados }}</span></div>
+                            <div class="d-flex justify-content-between"><span class="text-danger fw-semibold">Ausentes</span><span>{{ asistencia_resumen.ausentes }}</span></div>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-4 text-muted mt-auto">
+                            <i class="fas fa-calendar-check fa-2x mb-3 opacity-50"></i>
+                            <p class="mb-0 small">Sin asistencias registradas.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rendimiento general -->
+            <div class="col-12 col-sm-6 col-lg-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <h6 class="text-muted fw-semibold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 1px;">Rendimiento General</h6>
+                        <div class="d-flex align-items-end gap-2 mb-2">
+                            <h2 class="fw-bold m-0 text-dark">{{ promedio_general }}</h2>
+                            <span class="small text-muted mb-1">/ 20</span>
+                        </div>
+                        <div class="progress mb-3" style="height: 10px;">
+                            <div class="progress-bar bg-primary" style="width: {{ (promedio_general / 20 * 100)|round(1) }}%"></div>
+                        </div>
+                        <div class="d-flex justify-content-between small mt-auto">
+                            <span class="text-muted"><i class="fas fa-clipboard-list me-1"></i> {{ total_notas }} notas</span>
+                            <span class="fw-bold {% if porcentaje_aprobadas >= 70 %}text-success{% elif porcentaje_aprobadas >= 50 %}text-warning{% else %}text-danger{% endif %}">
+                                {{ porcentaje_aprobadas }}% aprobadas
+                            </span>
+                        </div>
+                        <p class="small text-muted mb-0 mt-2">Nota mínima aprobatoria: {{ nota_minima }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <!-- Tendencia de riesgo -->
+            <div class="col-12 col-lg-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4">
+                        <h5 class="fw-bold m-0" style="font-family: 'Outfit', sans-serif;">Tendencia de Riesgo</h5>
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="row g-3 text-center">
+                            <div class="col-4">
+                                <div class="p-3 rounded-4 bg-danger bg-opacity-10 h-100">
+                                    <i class="fas fa-arrow-trend-up text-danger mb-2"></i>
+                                    <h4 class="fw-bold text-danger mb-0">{{ tendencia_riesgo['SUBE'] }}</h4>
+                                    <span class="small text-muted">Sube</span>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3 rounded-4 bg-secondary bg-opacity-10 h-100">
+                                    <i class="fas fa-minus text-secondary mb-2"></i>
+                                    <h4 class="fw-bold text-secondary mb-0">{{ tendencia_riesgo['ESTABLE'] }}</h4>
+                                    <span class="small text-muted">Estable</span>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3 rounded-4 bg-success bg-opacity-10 h-100">
+                                    <i class="fas fa-arrow-trend-down text-success mb-2"></i>
+                                    <h4 class="fw-bold text-success mb-0">{{ tendencia_riesgo['BAJA'] }}</h4>
+                                    <span class="small text-muted">Baja</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cursos con menor promedio -->
+            <div class="col-12 col-lg-8">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4 d-flex justify-content-between align-items-center">
+                        <h5 class="fw-bold m-0" style="font-family: 'Outfit', sans-serif;">Cursos con Menor Promedio</h5>
+                        <a href="{{ url_for('cursos.index') }}" class="small fw-semibold text-decoration-none">Ver cursos <i class="fas fa-arrow-right ms-1"></i></a>
+                    </div>
+                    <div class="card-body p-4">
+                        {% if top_cursos %}
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr class="text-muted small text-uppercase">
+                                        <th>Curso</th>
+                                        <th class="text-center">Estudiantes</th>
+                                        <th class="text-end">Promedio</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for curso in top_cursos %}
+                                    <tr>
+                                        <td>
+                                            <span class="fw-semibold text-dark">{{ curso.nombre }}</span>
+                                            <span class="d-block small text-muted">{{ curso.codigo }}</span>
+                                        </td>
+                                        <td class="text-center text-muted">{{ curso.estudiantes }}</td>
+                                        <td class="text-end">
+                                            <span class="badge {% if curso.promedio < nota_minima %}bg-danger{% elif curso.promedio < 13 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                                {{ curso.promedio }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="text-center py-4 text-muted">
+                            <i class="fas fa-book-open fa-2x mb-3 opacity-50"></i>
+                            <p class="mb-0 small">Aún no hay notas registradas en el ciclo.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cobertura de datos -->
+        <div class="row g-4 mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4">
+                        <h5 class="fw-bold m-0" style="font-family: 'Outfit', sans-serif;">Cobertura de Datos</h5>
+                        <p class="small text-muted mb-0">Registros pendientes del ciclo actual.</p>
+                    </div>
+                    <div class="card-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-4">
+                                <a href="{{ url_for('evaluaciones.notas_index') }}" class="text-decoration-none">
+                                    <div class="p-3 rounded-4 border bg-light h-100 d-flex align-items-center gap-3">
+                                        <div class="icon-shape bg-warning bg-opacity-10 text-warning"><i class="fas fa-user-clock"></i></div>
+                                        <div>
+                                            <h4 class="fw-bold mb-0 text-dark">{{ cobertura.estudiantes_sin_notas }}</h4>
+                                            <span class="small text-muted">Estudiantes sin notas</span>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <a href="{{ url_for('cursos.index') }}" class="text-decoration-none">
+                                    <div class="p-3 rounded-4 border bg-light h-100 d-flex align-items-center gap-3">
+                                        <div class="icon-shape bg-danger bg-opacity-10 text-danger"><i class="fas fa-book-medical"></i></div>
+                                        <div>
+                                            <h4 class="fw-bold mb-0 text-dark">{{ cobertura.cursos_sin_evaluaciones }}</h4>
+                                            <span class="small text-muted">Cursos sin evaluaciones</span>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <a href="{{ url_for('evaluaciones.notas_index') }}" class="text-decoration-none">
+                                    <div class="p-3 rounded-4 border bg-light h-100 d-flex align-items-center gap-3">
+                                        <div class="icon-shape bg-info bg-opacity-10 text-info"><i class="fas fa-file-signature"></i></div>
+                                        <div>
+                                            <h4 class="fw-bold mb-0 text-dark">{{ cobertura.evaluaciones_sin_notas }}</h4>
+                                            <span class="small text-muted">Evaluaciones sin notas</span>
+                                        </div>
+                                    </div>
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -133,8 +351,8 @@
                             </div>
                             <div class="col-6 col-md-4">
                                 <a href="{{ url_for('seguimiento.index') }}" class="text-decoration-none text-dark d-block text-center p-4 rounded-4 border bg-light hover-lift h-100 d-flex flex-column justify-content-center">
-                                    <i class="fas fa-calculator text-info mb-3 fa-2x"></i>
-                                    <span class="fw-semibold">Cálculo Riesgo</span>
+                                    <i class="fas fa-chart-line text-info mb-3 fa-2x"></i>
+                                    <span class="fw-semibold">Riesgo Estudiantil</span>
                                 </a>
                             </div>
                             <div class="col-6 col-md-4">
@@ -143,15 +361,17 @@
                                     <span class="fw-semibold">Reportes</span>
                                 </a>
                             </div>
+                            {% if current_user.rol in ['administrador', 'coordinador'] %}
                             <div class="col-6 col-md-4">
                                 <a href="{{ url_for('importacion.index') }}" class="text-decoration-none text-dark d-block text-center p-4 rounded-4 border bg-light hover-lift h-100 d-flex flex-column justify-content-center">
                                     <i class="fas fa-cloud-upload-alt text-success mb-3 fa-2x"></i>
                                     <span class="fw-semibold">Importar Datos</span>
                                 </a>
                             </div>
+                            {% endif %}
                             <div class="col-6 col-md-4">
                                 <a href="{{ url_for('cursos.index') }}" class="text-decoration-none text-dark d-block text-center p-4 rounded-4 border bg-light hover-lift h-100 d-flex flex-column justify-content-center">
-                                    <i class="fas fa-book-open text-primary mb-3 fa-2x" style="color: #6366F1 !important;"></i>
+                                    <i class="fas fa-book-open text-primary mb-3 fa-2x"></i>
                                     <span class="fw-semibold">Malla Cursos</span>
                                 </a>
                             </div>
@@ -189,9 +409,11 @@
                         <div class="d-flex align-items-center justify-content-between p-3 bg-light rounded-3 mb-3 border">
                             <div class="d-flex align-items-center gap-3">
                                 <i class="fas fa-sync text-primary"></i>
-                                <span class="fw-semibold text-dark small">Última sincronización</span>
+                                <span class="fw-semibold text-dark small">Último cálculo de riesgo</span>
                             </div>
-                            <span class="badge bg-secondary">Hoy</span>
+                            <span class="badge {% if ultima_evaluacion %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+                                {% if ultima_evaluacion %}{{ ultima_evaluacion.strftime('%d/%m/%Y') }}{% else %}Sin cálculo{% endif %}
+                            </span>
                         </div>
                         
                         <div class="mt-4 pt-3 border-top text-center">

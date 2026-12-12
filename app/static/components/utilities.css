@@ -90,15 +90,12 @@
     background-color: var(--accent-color) !important;
     color: #ffffff !important;
 }
-
-/* Hover Effects */
-.hover-lift {
-    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+.bg-cyan {
+    background-color: var(--info-color) !important;
+    color: #ffffff !important;
 }
-.hover-lift:hover {
-    transform: translateY(-5px) !important;
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1) !important;
-    border-color: var(--accent-color) !important;
+.text-cyan {
+    color: var(--info-color) !important;
 }
 
 /* Animations */
@@ -121,16 +118,6 @@
 
 @keyframes spin {
     to { transform: rotate(360deg); }
-}
-
-/* Botones de Acción */
-.btn-white {
-    background: #fff;
-    border: 1px solid #e2e8f0;
-    color: var(--text-main);
-}
-.btn-white:hover {
-    background: #f8fafc;
 }
 
 /* Empty State */

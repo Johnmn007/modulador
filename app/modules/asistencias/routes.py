@@ -8,6 +8,39 @@ from app.decorators import roles_required, curso_pertenece_al_usuario
 from .forms import AsistenciaForm, AsistenciaMasivaForm
 from datetime import datetime
 
+ESTADOS_ASISTENCIA = ('presente', 'ausente', 'justificado', 'sin_registrar')
+
+
+def _booleans_desde_estado(estado):
+    """Traduce el estado de UI a las banderas persistidas (presente, justificado)."""
+    if estado == 'presente':
+        return True, False
+    if estado == 'justificado':
+        return False, True
+    return False, False
+
+
+def _estado_desde_asistencia(asistencia):
+    """Deriva el estado de UI a partir del registro persistido."""
+    if asistencia is None:
+        return 'sin_registrar'
+    if asistencia.justificado:
+        return 'justificado'
+    if asistencia.presente:
+        return 'presente'
+    return 'ausente'
+
+
+def _recalcular_riesgo_inscripciones(inscripciones):
+    """Recalcula el riesgo de los estudiantes afectados sin romper la operación principal."""
+    from app.services.seguimiento_service import SeguimientoService
+    for inscripcion in inscripciones:
+        try:
+            SeguimientoService.recalcular_estudiante(inscripcion.estudiante_id)
+        except Exception:
+            db.session.rollback()
+
+
 @asistencias_bp.route('/')
 @login_required
 @roles_required('administrador', 'coordinador', 'docente')
@@ -103,12 +136,20 @@ def crear():
     
     if form.validate_on_submit():
         try:
+            inscripcion = Inscripcion.query.get(form.inscripcion_id.data)
+            if not inscripcion:
+                flash('La inscripción seleccionada no existe', 'danger')
+                return render_template('asistencias/crear.html', form=form)
+
             # Verificar pertenencia del curso (docentes y coordinadores)
             if current_user.rol in ('docente', 'coordinador'):
-                inscripcion = Inscripcion.query.get(form.inscripcion_id.data)
-                if not inscripcion or not curso_pertenece_al_usuario(inscripcion.curso):
+                if not curso_pertenece_al_usuario(inscripcion.curso):
                     flash('No tiene permisos para registrar asistencias en este curso', 'danger')
                     return redirect(url_for('asistencias.index'))
+
+            if form.estado.data == 'sin_registrar':
+                flash('No se creó registro: la asistencia quedó sin registrar.', 'info')
+                return redirect(url_for('asistencias.index'))
             
             # Verificar si ya existe registro para esta inscripción y fecha
             asistencia_existente = Asistencia.query.filter_by(
@@ -121,16 +162,18 @@ def crear():
                 return render_template('asistencias/crear.html', form=form)
             
             # Crear nueva asistencia
+            presente, justificado = _booleans_desde_estado(form.estado.data)
             nueva_asistencia = Asistencia(
                 inscripcion_id=form.inscripcion_id.data,
                 fecha=form.fecha.data,
-                presente=form.presente.data,
-                justificado=form.justificado.data,
+                presente=presente,
+                justificado=justificado,
                 observaciones=form.observaciones.data or None
             )
             
             db.session.add(nueva_asistencia)
             db.session.commit()
+            _recalcular_riesgo_inscripciones([inscripcion])
             
             flash('Asistencia registrada exitosamente', 'success')
             return redirect(url_for('asistencias.index'))
@@ -290,7 +333,7 @@ def editar_masiva_sesion(curso_id, fecha):
 def procesar_masiva():
     """Procesar el formulario masivo de asistencias"""
     try:
-        curso_id = request.form.get('curso_id')
+        curso_id = request.form.get('curso_id', type=int)
         fecha_str = request.form.get('fecha')
         fecha = datetime.strptime(fecha_str, '%Y-%m-%d').date()
         
@@ -307,29 +350,47 @@ def procesar_masiva():
             Inscripcion.estado == 'ACTIVO'
         ).order_by(Estudiante.apellidos, Estudiante.nombres).all()
         
-        registros_procesados = 0
-        
+        sesion_institucional = Asistencia.query.join(Inscripcion).filter(
+            Inscripcion.curso_id == curso_id,
+            Asistencia.fecha == fecha,
+            Asistencia.es_institucional == True
+        ).first()
+        if sesion_institucional:
+            flash('Esta sesión está suspendida institucionalmente. Reactívela como sesión regular antes de registrar asistencia.', 'warning')
+            return redirect(url_for('asistencias.editar_masiva_sesion', curso_id=curso_id, fecha=fecha.strftime('%Y-%m-%d')))
+
+        registros_creados = 0
+        registros_actualizados = 0
+        registros_eliminados = 0
+
         for inscripcion in inscripciones:
-            # Verificar si ya existe registro para esta fecha
             asistencia_existente = Asistencia.query.filter_by(
                 inscripcion_id=inscripcion.id,
                 fecha=fecha
             ).first()
-            
-            presente = request.form.get(f'presente_{inscripcion.id}') == 'on'
-            justificado = request.form.get(f'justificado_{inscripcion.id}') == 'on'
-            observaciones = request.form.get(f'observaciones_{inscripcion.id}', '')
-            
+
+            estado = request.form.get(f'estado_{inscripcion.id}')
+            if not estado or estado not in ESTADOS_ASISTENCIA:
+                continue
+
+            observaciones = request.form.get(f'observaciones_{inscripcion.id}', '').strip()
+
+            if estado == 'sin_registrar':
+                if asistencia_existente and not getattr(asistencia_existente, 'es_institucional', False):
+                    db.session.delete(asistencia_existente)
+                    registros_eliminados += 1
+                continue
+
+            presente, justificado = _booleans_desde_estado(estado)
+
             if asistencia_existente:
-                # Actualizar registro existente
+                if getattr(asistencia_existente, 'es_institucional', False):
+                    continue
                 asistencia_existente.presente = presente
                 asistencia_existente.justificado = justificado
                 asistencia_existente.observaciones = observaciones or None
-                asistencia_existente.es_institucional = False
-                asistencia_existente.motivo_institucional = None
-                registros_procesados += 1
+                registros_actualizados += 1
             else:
-                # Crear nuevo registro
                 nueva_asistencia = Asistencia(
                     inscripcion_id=inscripcion.id,
                     fecha=fecha,
@@ -340,16 +401,16 @@ def procesar_masiva():
                     observaciones=observaciones or None
                 )
                 db.session.add(nueva_asistencia)
-                registros_procesados += 1
-        
+                registros_creados += 1
+
         db.session.commit()
-        
-        # RECALCULAR RIESGO PARA ESTOS ESTUDIANTES
-        from app.services.seguimiento_service import SeguimientoService
-        for inscripcion in inscripciones:
-            SeguimientoService.recalcular_estudiante(inscripcion.estudiante_id)
-            
-        flash(f'Asistencias procesadas exitosamente: {registros_procesados} registros y riesgo actualizado', 'success')
+
+        _recalcular_riesgo_inscripciones(inscripciones)
+
+        flash(
+            f'Asistencia guardada: {registros_creados} nuevos, {registros_actualizados} actualizados y {registros_eliminados} sin registrar. Riesgo actualizado.',
+            'success'
+        )
         
     except Exception as e:
         db.session.rollback()
@@ -428,18 +489,17 @@ def restaurar_sesion_normal():
                 return redirect(url_for('asistencias.index'))
                 
         inscripciones = Inscripcion.query.filter_by(curso_id=curso_id, estado='ACTIVO').all()
-        for ins in inscripciones:
-            asist = Asistencia.query.filter_by(inscripcion_id=ins.id, fecha=fecha).first()
-            if asist:
-                asist.es_institucional = False
-                asist.motivo_institucional = None
-                asist.observaciones = None
-                
+        asistencias_institucionales = Asistencia.query.join(Inscripcion).filter(
+            Inscripcion.curso_id == curso_id,
+            Asistencia.fecha == fecha,
+            Asistencia.es_institucional == True
+        ).all()
+        for asist in asistencias_institucionales:
+            db.session.delete(asist)
+
         db.session.commit()
-        
-        from app.services.seguimiento_service import SeguimientoService
-        for ins in inscripciones:
-            SeguimientoService.recalcular_estudiante(ins.estudiante_id)
+
+        _recalcular_riesgo_inscripciones(inscripciones)
             
         flash('La sesión ha sido restaurada a sesión lectiva regular. Ahora puede registrar asistencias con normalidad.', 'info')
         return redirect(url_for('asistencias.editar_masiva_sesion', curso_id=curso_id, fecha=fecha_str))
@@ -479,9 +539,22 @@ def editar(asistencia_id):
             return redirect(url_for('asistencias.index'))
     
     form = AsistenciaForm(obj=asistencia)
-    
+
+    if request.method == 'GET':
+        form.estado.data = _estado_desde_asistencia(asistencia)
+
     if form.validate_on_submit():
         try:
+            estado = form.estado.data
+
+            if estado == 'sin_registrar':
+                inscripcion_original = asistencia.inscripcion
+                db.session.delete(asistencia)
+                db.session.commit()
+                _recalcular_riesgo_inscripciones([inscripcion_original])
+                flash('Registro eliminado: la asistencia quedó sin registrar.', 'info')
+                return redirect(url_for('asistencias.index'))
+
             # Verificar si ya existe registro (excluyendo el actual)
             asistencia_existente = Asistencia.query.filter(
                 Asistencia.inscripcion_id == form.inscripcion_id.data,
@@ -492,15 +565,17 @@ def editar(asistencia_id):
             if asistencia_existente:
                 flash('Ya existe un registro de asistencia para este estudiante en esta fecha', 'danger')
                 return render_template('asistencias/editar.html', form=form, asistencia=asistencia)
-            
-            # Actualizar asistencia
+
+            inscripcion_original = asistencia.inscripcion
+            presente, justificado = _booleans_desde_estado(estado)
             asistencia.inscripcion_id = form.inscripcion_id.data
             asistencia.fecha = form.fecha.data
-            asistencia.presente = form.presente.data
-            asistencia.justificado = form.justificado.data
+            asistencia.presente = presente
+            asistencia.justificado = justificado
             asistencia.observaciones = form.observaciones.data or None
             
             db.session.commit()
+            _recalcular_riesgo_inscripciones([inscripcion_original, asistencia.inscripcion])
             
             flash('Asistencia actualizada exitosamente', 'success')
             return redirect(url_for('asistencias.detalle', asistencia_id=asistencia.id))
@@ -518,10 +593,12 @@ def eliminar(asistencia_id):
     """Eliminar asistencia"""
     try:
         asistencia = Asistencia.query.get_or_404(asistencia_id)
-        
+        inscripcion = asistencia.inscripcion
+
         db.session.delete(asistencia)
         db.session.commit()
-        
+        _recalcular_riesgo_inscripciones([inscripcion])
+
         flash('Asistencia eliminada exitosamente', 'success')
         
     except Exception as e:

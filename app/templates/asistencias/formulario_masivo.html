@@ -34,7 +34,7 @@
         {% if es_sesion_institucional %}
         <div class="alert alert-info border-0 shadow-sm d-flex flex-wrap justify-content-between align-items-center mb-4 p-3 rounded-3" style="background-color: #ede9fe; color: #5b21b6;">
             <div class="d-flex align-items-center mb-2 mb-md-0">
-                <i class="fas fa-calendar-times fa-2x me-3" style="color: #6366f1;"></i>
+                <i class="fas fa-calendar-times fa-2x me-3" style="color: var(--accent-color);"></i>
                 <div>
                     <h6 class="fw-bold mb-1">Sesión Suspendida por la Institución</h6>
                     <p class="mb-0 small">
@@ -81,16 +81,19 @@
                     <div class="d-flex align-items-center gap-2">
                         <span class="small fw-bold text-muted text-uppercase">Selección rápida:</span>
                         <div class="btn-group shadow-sm">
-                            <button type="button" class="btn btn-sm btn-success" onclick="markAll(true)">
-                                <i class="fas fa-check-double me-1"></i> Todos Presentes
+                            <button type="button" class="btn btn-sm btn-success" onclick="markAll('presente')">
+                                <i class="fas fa-check-double me-1"></i> Presentes
                             </button>
-                            <button type="button" class="btn btn-sm btn-danger" onclick="markAll(false)">
-                                <i class="fas fa-times-circle me-1"></i> Todos Ausentes
+                            <button type="button" class="btn btn-sm btn-danger" onclick="markAll('ausente')">
+                                <i class="fas fa-times-circle me-1"></i> Ausentes
+                            </button>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="markAll('sin_registrar')">
+                                <i class="fas fa-minus-circle me-1"></i> Sin registrar
                             </button>
                         </div>
                     </div>
                     <div>
-                        <button type="button" class="btn btn-sm text-white fw-bold shadow-sm" style="background-color: #6366f1;" data-bs-toggle="modal" data-bs-target="#modalSuspenderSesion">
+                        <button type="button" class="btn btn-sm text-white fw-bold shadow-sm" style="background-color: var(--accent-color);" data-bs-toggle="modal" data-bs-target="#modalSuspenderSesion">
                             <i class="fas fa-calendar-times me-1"></i> Declarar Sesión Suspendida / Feriado
                         </button>
                     </div>
@@ -113,8 +116,7 @@
                             <tbody>
                                 {% for inscripcion in inscripciones %}
                                 {% set asistencia = asistencias_dict.get(inscripcion.id) if asistencias_dict else none %}
-                                {% set is_presente = asistencia.presente if asistencia else true %}
-                                {% set is_justificado = asistencia.justificado if asistencia else false %}
+                                {% set estado_actual = (('justificado' if asistencia.justificado else ('presente' if asistencia.presente else 'ausente')) if asistencia else 'sin_registrar') %}
                                 {% set obs = asistencia.observaciones if (asistencia and asistencia.observaciones) else '' %}
                                 <tr id="row_{{ inscripcion.id }}" class="attendance-row">
                                     <td class="ps-4 py-1">
@@ -157,24 +159,23 @@
                                         </div>
                                     </td>
                                     <td class="text-center py-1">
-                                        <div class="d-flex gap-1 justify-content-center">
-                                            <input type="checkbox" class="btn-check presente-check" 
-                                                   id="presente_{{ inscripcion.id }}" 
-                                                   name="presente_{{ inscripcion.id }}" 
-                                                   {{ 'checked' if is_presente else '' }} autocomplete="off"
+                                        <div class="d-flex flex-wrap gap-1 justify-content-center">
+                                            {% for valor, texto, color, icono in [
+                                                ('presente', 'PRE.', 'success', 'fa-check'),
+                                                ('ausente', 'AUS.', 'danger', 'fa-times'),
+                                                ('justificado', 'JUS.', 'warning', 'fa-notes-medical'),
+                                                ('sin_registrar', 'SIN', 'secondary', 'fa-minus-circle')
+                                            ] %}
+                                            <input type="radio" class="btn-check estado-radio"
+                                                   id="estado_{{ valor }}_{{ inscripcion.id }}"
+                                                   name="estado_{{ inscripcion.id }}"
+                                                   value="{{ valor }}"
+                                                   {{ 'checked' if estado_actual == valor else '' }} autocomplete="off"
                                                    onchange="updateRowStyle({{ inscripcion.id }})">
-                                            <label class="btn btn-outline-success btn-sm py-1 px-2 fw-bold" style="font-size: 0.75rem;" for="presente_{{ inscripcion.id }}">
-                                                <i class="fas fa-check"></i> PRE.
+                                            <label class="btn btn-outline-{{ color }} btn-sm py-0 px-2 fw-bold" style="font-size: 0.7rem;" for="estado_{{ valor }}_{{ inscripcion.id }}">
+                                                <i class="fas {{ icono }}"></i> {{ texto }}
                                             </label>
-
-                                            <input type="checkbox" class="btn-check justificado-check" 
-                                                   id="justificado_{{ inscripcion.id }}" 
-                                                   name="justificado_{{ inscripcion.id }}" 
-                                                   {{ 'checked' if is_justificado else '' }} autocomplete="off"
-                                                   onchange="updateRowStyle({{ inscripcion.id }})">
-                                            <label class="btn btn-outline-warning btn-sm py-1 px-2 fw-bold" style="font-size: 0.75rem;" for="justificado_{{ inscripcion.id }}">
-                                                <i class="fas fa-notes-medical"></i> JUS.
-                                            </label>
+                                            {% endfor %}
                                         </div>
                                     </td>
                                     <td class="pe-4 py-1">
@@ -192,10 +193,11 @@
             </div>
 
             <!-- Botón Flotante/Final para Guardar -->
-            <div class="sticky-bottom-control py-3 mt-3 bg-white border-top shadow-lg d-flex justify-content-center">
+            <div class="sticky-bottom-control py-3 mt-3 bg-white border-top shadow-lg d-flex flex-wrap justify-content-center align-items-center gap-3">
                 <button type="submit" class="btn btn-primary px-5 shadow hover-lift">
-                    <i class="fas fa-save me-2"></i> Guardar {{ inscripciones|length }} Asistencias
+                    <i class="fas fa-save me-2"></i> Guardar Asistencia
                 </button>
+                <span id="attendance-summary" class="small fw-semibold text-muted"></span>
             </div>
         </form>
     </div>
@@ -229,49 +231,64 @@
     .attendance-row.justified {
         background-color: rgba(245, 158, 11, 0.05);
     }
+    .attendance-row.sin-registrar td:first-child {
+        border-left: 4px solid #94a3b8;
+    }
+    .attendance-row.sin-registrar {
+        background-color: rgba(148, 163, 184, 0.08);
+    }
     .sticky-bottom-control {
         position: sticky;
         bottom: 0;
         z-index: 100;
         border-radius: 0.5rem;
     }
-    .table-responsive {
-        max-height: none !important;
-        overflow: visible !important;
-    }
     .hover-lift { transition: transform 0.2s; }
     .hover-lift:hover { transform: translateY(-3px); }
 </style>
 
 <script>
-function markAll(present) {
-    const checks = document.querySelectorAll('.presente-check');
-    checks.forEach(check => {
-        check.checked = present;
-        updateRowStyle(check.id.split('_')[1]);
+function markAll(estado) {
+    document.querySelectorAll('.estado-radio').forEach(radio => {
+        if (radio.value === estado) {
+            radio.checked = true;
+            updateRowStyle(radio.name.split('_')[1]);
+        }
     });
+    updateSummary();
 }
 
 function updateRowStyle(id) {
     const row = document.getElementById('row_' + id);
-    const isPresent = document.getElementById('presente_' + id).checked;
-    const isJustified = document.getElementById('justificado_' + id).checked;
-    
-    row.classList.remove('absent', 'justified');
-    
-    if (isJustified) {
-        row.classList.add('justified');
-    } else if (!isPresent) {
+    if (!row) return;
+    const selected = document.querySelector(`input[name="estado_${id}"]:checked`);
+
+    row.classList.remove('absent', 'justified', 'sin-registrar');
+    if (!selected) return;
+
+    if (selected.value === 'ausente') {
         row.classList.add('absent');
+    } else if (selected.value === 'justificado') {
+        row.classList.add('justified');
+    } else if (selected.value === 'sin_registrar') {
+        row.classList.add('sin-registrar');
     }
+    updateSummary();
 }
 
-// Inicializar estilos
+function updateSummary() {
+    const summary = document.getElementById('attendance-summary');
+    if (!summary) return;
+    const valores = Array.from(document.querySelectorAll('.estado-radio:checked')).map(r => r.value);
+    const contar = (v) => valores.filter(x => x === v).length;
+    summary.textContent = `${contar('presente')} presentes · ${contar('ausente')} ausentes · ${contar('justificado')} justificados · ${contar('sin_registrar')} sin registrar`;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.presente-check').forEach(check => {
-        const id = check.id.split('_')[1];
-        updateRowStyle(id);
+    document.querySelectorAll('.estado-radio:checked').forEach(radio => {
+        updateRowStyle(radio.name.split('_')[1]);
     });
+    updateSummary();
 });
 </script>
 

@@ -2,6 +2,14 @@
 
 {% block title %}Consolidado de Curso - SADES{% endblock %}
 
+{% block styles %}
+<style>
+    .nota-grid-input { transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+    .nota-grid-input.nota-alta { background-color: #ecfdf5; border-color: #86efac; color: #047857; }
+    .nota-grid-input.nota-baja { background-color: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+</style>
+{% endblock %}
+
 {% block breadcrumb %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
@@ -44,15 +52,27 @@
         </div>
 
         <div class="card border-0 shadow-lg overflow-hidden mt-4 rounded-4">
-            <div class="card-header bg-white border-bottom-0 pt-4 pb-3 px-4 d-flex justify-content-between align-items-center">
-                <h5 class="card-title mb-0 fw-bold" style="font-family: 'Outfit', sans-serif;">Matriz de Calificaciones</h5>
-                <span class="badge bg-light text-dark border">
-                    <i class="fas fa-users me-1"></i> {{ consolidado|length if consolidado else 0 }} Estudiantes
-                </span>
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <h5 class="card-title mb-0 fw-bold" style="font-family: 'Outfit', sans-serif;">Matriz de Calificaciones</h5>
+                    <span class="badge bg-light text-dark border">
+                        <i class="fas fa-users me-1"></i> {{ consolidado|length if consolidado else 0 }} Estudiantes
+                    </span>
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">
+                        <i class="fas fa-pen me-1"></i> Edición inline
+                    </span>
+                </div>
+                {% if consolidado %}
+                <button type="submit" form="form-consolidado" class="btn btn-primary fw-bold shadow-sm">
+                    <i class="fas fa-save me-2"></i> Guardar Calificaciones
+                </button>
+                {% endif %}
             </div>
             <div class="card-body p-0">
                 {% if consolidado %}
-                <div class="table-responsive border-top-0 border-start-0 border-end-0 border-radius-0" style="border-radius: 0;">
+                <form method="POST" action="{{ url_for('evaluaciones.guardar_consolidado_curso', curso_id=curso.id) }}" id="form-consolidado">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="table-responsive border-top-0 border-start-0 border-end-0 border-radius-0" style="border-radius: 0;">
                     <table class="table align-middle mb-0">
                         <thead>
                             <tr class="bg-light">
@@ -105,14 +125,16 @@
                                 </td>
                                 {% for b in fila.bloques_il %}
                                     {% for item_n in b.notas %}
-                                    <td class="text-center border-start">
-                                        {% if item_n.nota is not none %}
-                                            <span class="fw-bold {% if item_n.nota >= 12.5 %}text-success bg-success{% else %}text-danger bg-danger{% endif %} bg-opacity-10 px-2 py-1 rounded-3">
-                                                {{ "%.1f"|format(item_n.nota) }}
-                                            </span>
-                                        {% else %}
-                                            <span class="text-muted opacity-50"><i class="fas fa-minus"></i></span>
-                                        {% endif %}
+                                    <td class="text-center border-start p-1">
+                                        <input type="number"
+                                               name="nota_{{ fila.inscripcion_id }}_{{ item_n.evaluacion.id }}"
+                                               value="{{ '%.1f'|format(item_n.nota) if item_n.nota is not none else '' }}"
+                                               class="form-control form-control-sm text-center nota-grid-input fw-bold mx-auto"
+                                               style="max-width: 78px;"
+                                               min="0" max="20" step="0.1" inputmode="decimal"
+                                               autocomplete="off"
+                                               aria-label="Nota de {{ fila.estudiante }} en {{ item_n.evaluacion.nombre_evaluacion }}"
+                                               title="{{ item_n.evaluacion.nombre_evaluacion }}">
                                     </td>
                                     {% endfor %}
                                     <td class="text-center fw-bold border-start border-end" style="background-color: #f0f9ff;">
@@ -134,7 +156,8 @@
                             {% endfor %}
                         </tbody>
                     </table>
-                </div>
+                    </div>
+                </form>
                 {% else %}
                 <div class="empty-state">
                     <div class="empty-state-icon shadow-sm mb-4">
@@ -152,17 +175,76 @@
             </div>
             
             <div class="card-footer bg-light py-3 border-top px-4">
-                <div class="d-flex align-items-center justify-content-center justify-content-sm-start gap-3 flex-wrap">
-                    <span class="fw-semibold text-muted small text-uppercase tracking-wide">Leyenda:</span>
-                    <div class="d-flex align-items-center bg-success bg-opacity-10 text-success px-3 py-1 rounded-pill fw-bold text-sm">
-                        <i class="fas fa-check-circle me-2"></i> >= 12.5 Aprobado
+                <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <span class="fw-semibold text-muted small text-uppercase tracking-wide">Leyenda:</span>
+                        <div class="d-flex align-items-center bg-success bg-opacity-10 text-success px-3 py-1 rounded-pill fw-bold text-sm">
+                            <i class="fas fa-check-circle me-2"></i> >= 12.5 Aprobado
+                        </div>
+                        <div class="d-flex align-items-center bg-danger bg-opacity-10 text-danger px-3 py-1 rounded-pill fw-bold text-sm">
+                            <i class="fas fa-times-circle me-2"></i> < 12.5 Desaprobado
+                        </div>
                     </div>
-                    <div class="d-flex align-items-center bg-danger bg-opacity-10 text-danger px-3 py-1 rounded-pill fw-bold text-sm">
-                        <i class="fas fa-times-circle me-2"></i> < 12.5 Desaprobado
+                    {% if consolidado %}
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small d-none d-sm-inline">Los promedios se recalculan al guardar.</span>
+                        <button type="submit" form="form-consolidado" class="btn btn-primary btn-sm fw-bold shadow-sm">
+                            <i class="fas fa-save me-1"></i> Guardar
+                        </button>
                     </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('form-consolidado');
+    if (!form) return;
+
+    var inputs = Array.prototype.slice.call(form.querySelectorAll('.nota-grid-input'));
+    var dirty = false;
+
+    function pintar(input) {
+        input.classList.remove('nota-alta', 'nota-baja');
+        if (input.value.trim() === '') return;
+        var valor = parseFloat(input.value.replace(',', '.'));
+        if (isNaN(valor)) return;
+        input.classList.add(valor >= 12.5 ? 'nota-alta' : 'nota-baja');
+    }
+
+    inputs.forEach(function (input) {
+        pintar(input);
+
+        input.addEventListener('input', function () {
+            dirty = true;
+            pintar(input);
+        });
+
+        input.addEventListener('blur', function () {
+            var texto = input.value.trim();
+            if (texto === '') return;
+            var valor = parseFloat(texto.replace(',', '.'));
+            if (isNaN(valor)) {
+                input.value = '';
+            } else {
+                input.value = Math.max(0, Math.min(20, valor)).toFixed(1);
+            }
+            pintar(input);
+        });
+    });
+
+    form.addEventListener('submit', function () { dirty = false; });
+
+    window.addEventListener('beforeunload', function (event) {
+        if (!dirty) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+});
+</script>
 {% endblock %}

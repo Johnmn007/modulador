@@ -1,0 +1,207 @@
+<!-- app/templates/inscripciones/matricula_masiva_preview.html -->
+{% extends "base.html" %}
+
+{% block title %}Previsualizar Matrícula Masiva - Sistema de Seguimiento{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('dashboard.index') }}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('inscripciones.index') }}">Inscripciones</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('inscripciones.matricula_masiva') }}">Matrícula Masiva</a></li>
+        <li class="breadcrumb-item active">Previsualización</li>
+    </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>
+                <i class="fas fa-clipboard-check text-dark"></i>
+                Previsualizar Matrícula Masiva
+            </h2>
+            <a href="{{ url_for('inscripciones.matricula_masiva') }}" class="btn btn-white border shadow-sm fw-semibold">
+                <i class="fas fa-arrow-left me-2 text-muted"></i> Volver a Configurar
+            </a>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-bold">Estudiantes</div>
+                        <div class="fs-3 fw-bold text-navy">{{ total_estudiantes }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-bold">Cursos seleccionados</div>
+                        <div class="fs-3 fw-bold text-navy" id="total-cursos">{{ resumen.detalle|length }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-bold">Nuevas inscripciones</div>
+                        <div class="fs-3 fw-bold text-success" id="total-nuevas">{{ resumen.nuevas }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-bold">Ya existentes</div>
+                        <div class="fs-3 fw-bold text-warning" id="total-existentes">{{ resumen.existentes }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm overflow-hidden">
+            <div class="card-header bg-navy text-white py-3 border-0">
+                <h5 class="card-title mb-0 fw-bold">
+                    <i class="fas fa-list-check me-2 text-primary"></i>
+                    Resumen de la matrícula
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <p class="mb-1"><span class="text-muted">Ciclo:</span> <strong>{{ ciclo.codigo_ciclo }}</strong></p>
+                        <p class="mb-1"><span class="text-muted">Nivel de malla:</span> <strong>{{ nivel_malla }}</strong></p>
+                    </div>
+                    <div class="col-md-6">
+                        <p class="mb-1"><span class="text-muted">Grupo:</span>
+                            <strong>{{ 'Todos los estudiantes activos' if grupo == 'todos' else 'Solo estudiantes nuevos en el semestre' }}</strong>
+                        </p>
+                        <p class="mb-1"><span class="text-muted">Fecha de matrícula:</span>
+                            <strong>{{ fecha_inscripcion.strftime('%d/%m/%Y') }}</strong>
+                            <span class="mx-2">·</span>
+                            <span class="text-muted">Estado inicial:</span> <strong>{{ estado }}</strong>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    Desmarque los cursos en los que <strong>no</strong> desea matricular a los estudiantes.
+                    Las inscripciones existentes se actualizarán con la fecha y el estado seleccionados.
+                </div>
+
+                <form method="POST" action="{{ url_for('inscripciones.matricula_masiva_confirmar') }}" id="confirmar-matricula">
+                    {{ form.hidden_tag() }}
+                    <input type="hidden" name="semestre" value="{{ nivel_malla }}">
+                    <input type="hidden" name="grupo_estudiantes" value="{{ grupo }}">
+                    <input type="hidden" name="fecha_inscripcion" value="{{ fecha_inscripcion.strftime('%Y-%m-%d') }}">
+                    <input type="hidden" name="estado" value="{{ estado }}">
+
+                    <div class="table-responsive border rounded mb-4" style="max-height: 50vh; overflow: auto;">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th style="width: 48px;">
+                                        <input class="form-check-input" type="checkbox" id="toggle-cursos" checked
+                                               title="Seleccionar / desmarcar todos">
+                                    </th>
+                                    <th>Código</th>
+                                    <th>Curso</th>
+                                    <th class="text-center">Nuevas</th>
+                                    <th class="text-center">Existentes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in resumen.detalle %}
+                                <tr>
+                                    <td>
+                                        <input class="form-check-input curso-check" type="checkbox"
+                                               name="cursos" value="{{ item.curso.id }}" checked
+                                               data-nuevas="{{ item.nuevas }}"
+                                               data-existentes="{{ item.existentes }}">
+                                    </td>
+                                    <td><span class="badge bg-navy">{{ item.curso.codigo_curso }}</span></td>
+                                    <td class="fw-semibold">{{ item.curso.nombre_curso }}</td>
+                                    <td class="text-center text-success fw-bold">{{ item.nuevas }}</td>
+                                    <td class="text-center text-warning fw-bold">{{ item.existentes }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% if estudiantes_muestra %}
+                    <p class="fw-bold mb-2">Estudiantes incluidos (muestra):</p>
+                    <ul class="list-inline mb-4">
+                        {% for est in estudiantes_muestra %}
+                        <li class="list-inline-item badge bg-light text-dark border mb-1 px-2 py-1">
+                            {{ est.codigo_estudiante }} · {{ est.apellidos }}, {{ est.nombres }}
+                        </li>
+                        {% endfor %}
+                        {% if total_estudiantes > estudiantes_muestra|length %}
+                        <li class="list-inline-item badge bg-light text-muted border mb-1 px-2 py-1">
+                            y {{ total_estudiantes - estudiantes_muestra|length }} más
+                        </li>
+                        {% endif %}
+                    </ul>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-end gap-3 border-top pt-4 mt-2">
+                        <a href="{{ url_for('inscripciones.matricula_masiva') }}" class="btn btn-light fw-bold px-4">Cancelar</a>
+                        <button type="submit" class="btn btn-primary fw-bold px-5 shadow-sm" id="btn-confirmar">
+                            <i class="fas fa-check me-2"></i> Confirmar Matrícula
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var checks = Array.prototype.slice.call(document.querySelectorAll('.curso-check'));
+        var toggle = document.getElementById('toggle-cursos');
+        var totalCursos = document.getElementById('total-cursos');
+        var totalNuevas = document.getElementById('total-nuevas');
+        var totalExistentes = document.getElementById('total-existentes');
+        var btnConfirmar = document.getElementById('btn-confirmar');
+
+        function actualizarResumen() {
+            var cursos = 0, nuevas = 0, existentes = 0;
+            checks.forEach(function(check) {
+                if (!check.checked) return;
+                cursos += 1;
+                nuevas += parseInt(check.dataset.nuevas || '0', 10);
+                existentes += parseInt(check.dataset.existentes || '0', 10);
+            });
+            totalCursos.textContent = cursos;
+            totalNuevas.textContent = nuevas;
+            totalExistentes.textContent = existentes;
+            btnConfirmar.disabled = cursos === 0;
+            if (toggle) {
+                toggle.checked = cursos === checks.length && checks.length > 0;
+                toggle.indeterminate = cursos > 0 && cursos < checks.length;
+            }
+        }
+
+        checks.forEach(function(check) {
+            check.addEventListener('change', actualizarResumen);
+        });
+
+        if (toggle) {
+            toggle.addEventListener('change', function() {
+                checks.forEach(function(check) { check.checked = toggle.checked; });
+                actualizarResumen();
+            });
+        }
+
+        actualizarResumen();
+    });
+</script>
+{% endblock %}

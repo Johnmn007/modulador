@@ -66,37 +66,35 @@
                         </div>
                     </div>
 
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <div class="form-check form-switch">
-                                    {{ form.presente(class="form-check-input", role="switch") }}
-                                    {{ form.presente.label(class="form-check-label") }}
-                                </div>
-                                {% if form.presente.errors %}
-                                    <div class="text-danger">
-                                        {% for error in form.presente.errors %}
-                                            <small>{{ error }}</small>
-                                        {% endfor %}
-                                    </div>
-                                {% endif %}
-                            </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Estado de Asistencia</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for valor, color, icono, texto in [
+                                ('presente', 'success', 'fa-check', 'Presente'),
+                                ('ausente', 'danger', 'fa-times', 'Ausente'),
+                                ('justificado', 'warning', 'fa-notes-medical', 'Justificado'),
+                                ('sin_registrar', 'secondary', 'fa-minus-circle', 'Sin registrar')
+                            ] %}
+                            <input type="radio" class="btn-check" id="estado_{{ valor }}" name="estado" value="{{ valor }}"
+                                   {{ 'checked' if form.estado.data == valor else '' }}>
+                            <label class="btn btn-outline-{{ color }} fw-bold px-3" for="estado_{{ valor }}">
+                                <i class="fas {{ icono }} me-1"></i>{{ texto }}
+                            </label>
+                            {% endfor %}
                         </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <div class="form-check form-switch">
-                                    {{ form.justificado(class="form-check-input", role="switch") }}
-                                    {{ form.justificado.label(class="form-check-label") }}
-                                </div>
-                                {% if form.justificado.errors %}
-                                    <div class="text-danger">
-                                        {% for error in form.justificado.errors %}
-                                            <small>{{ error }}</small>
-                                        {% endfor %}
-                                    </div>
-                                {% endif %}
-                                <div class="form-text">Marcar si la ausencia está justificada</div>
+                        {% if form.estado.errors %}
+                            <div class="text-danger">
+                                {% for error in form.estado.errors %}
+                                    <small>{{ error }}</small>
+                                {% endfor %}
                             </div>
+                        {% endif %}
+                        <div class="form-text">
+                            {% if asistencia is defined %}
+                            Elegir «Sin registrar» elimina el registro actual.
+                            {% else %}
+                            Elegir «Sin registrar» no crea ningún registro de asistencia.
+                            {% endif %}
                         </div>
                     </div>
 

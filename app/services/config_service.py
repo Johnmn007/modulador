@@ -115,8 +115,8 @@ def validar_configuracion(config):
     
     # Verificar campos requeridos
     campos_requeridos = [
-        'umbral_amarillo', 'umbral_rojo', 
-        'peso_rendimiento', 'peso_asistencia', 'peso_distribucion',
+        'umbral_amarillo', 'umbral_rojo',
+        'peso_rendimiento', 'peso_asistencia', 'peso_distribucion', 'peso_historial',
         'semestre_actual', 'nota_minima_aprobatoria', 'porcentaje_asistencia_minimo'
     ]
     
@@ -141,12 +141,15 @@ def validar_configuracion(config):
     for condicion, mensaje in validaciones:
         if not condicion:
             errores.append(mensaje)
-    
+
+    if config['umbral_amarillo'] >= config['umbral_rojo']:
+        errores.append("El umbral amarillo debe ser menor que el umbral rojo")
+
     # Validar que los pesos sumen 1
     suma_pesos = (config['peso_rendimiento'] + config['peso_asistencia'] + 
                   config['peso_distribucion'] + config['peso_historial'])
     if abs(suma_pesos - 1.0) > 0.01:
-        errores.append(f"Los pesos deben sumar 1.0 (suman {suma_pesos:.2f})")
+        errores.append(f"Los pesos de los factores deben sumar exactamente 1.0 (suman {suma_pesos:.2f})")
     
     # Validar formato de semestre
     if not re.match(r'^\d{4}-[12]$', config['semestre_actual']):

@@ -1,14 +1,22 @@
 # app/modules/asistencias/forms.py
 from flask_wtf import FlaskForm
-from wtforms import SelectField, DateField, BooleanField, StringField, SubmitField
+from wtforms import SelectField, DateField, RadioField, StringField, SubmitField
 from wtforms.validators import DataRequired, Optional, Length
 from datetime import datetime, timezone
 
 class AsistenciaForm(FlaskForm):
     inscripcion_id = SelectField('Inscripción', coerce=int, validators=[DataRequired()])
     fecha = DateField('Fecha de Clase', validators=[DataRequired()], default=lambda: datetime.now(timezone.utc).date())
-    presente = BooleanField('Presente', default=True)
-    justificado = BooleanField('Justificado', default=False)
+    estado = RadioField(
+        'Estado de Asistencia',
+        choices=[
+            ('presente', 'Presente'),
+            ('ausente', 'Ausente'),
+            ('justificado', 'Justificado'),
+            ('sin_registrar', 'Sin registrar'),
+        ],
+        default='presente'
+    )
     observaciones = StringField('Observaciones', 
                                validators=[Optional(), Length(max=500)])
     submit = SubmitField('Registrar Asistencia')
