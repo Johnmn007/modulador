@@ -11,12 +11,29 @@
         font-weight: 700;
         color: var(--text-tertiary);
     }
-    .system-banner-img {
+    /* Sección de presentación con imagen integrada al fondo */
+    .system-intro {
+        background: linear-gradient(120deg, #FFFFFF 0%, #EFF6FF 55%, #E0F2FE 100%);
+    }
+    .system-intro-media {
+        position: relative;
+        min-height: 250px;
+    }
+    .system-intro-img {
         width: 100%;
         height: 100%;
-        min-height: 240px;
+        min-height: 250px;
         object-fit: cover;
+        object-position: center 25%;
         display: block;
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 18%);
+        mask-image: linear-gradient(to right, transparent 0%, #000 18%);
+    }
+    @media (max-width: 991.98px) {
+        .system-intro-img {
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%);
+            mask-image: linear-gradient(to bottom, transparent 0%, #000 16%);
+        }
     }
 </style>
 {% endblock %}
@@ -43,22 +60,22 @@
         </div>
 
         <!-- ============ IMAGEN REPRESENTATIVA DEL SISTEMA ============ -->
-        <div class="card border-0 shadow-sm mb-5 overflow-hidden rounded-4">
-            <div class="row g-0 align-items-center">
-                <div class="col-12 col-lg-7 p-4 p-lg-5">
+        <div class="card border-0 shadow-sm mb-5 overflow-hidden rounded-4 system-intro">
+            <div class="row g-0 align-items-stretch">
+                <div class="col-12 col-lg-5 p-4 p-lg-5 d-flex flex-column justify-content-center">
                     <span class="section-eyebrow d-block mb-2"><i class="fas fa-graduation-cap me-2"></i>SADES</span>
                     <h4 class="fw-bold mb-3" style="font-family: 'Outfit', sans-serif;">Sistema Analítico de Desempeño Estudiantil</h4>
-                    <p class="text-muted mb-4">Plataforma que integra notas, asistencias y seguimiento de riesgo para acompañar el rendimiento de los estudiantes a lo largo del ciclo académico.</p>
+                    <p class="text-muted mb-4">Integra notas, asistencias y seguimiento de riesgo para acompañar el rendimiento de los estudiantes durante todo el ciclo académico.</p>
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill"><i class="fas fa-chart-line me-1"></i>Analítica</span>
                         <span class="badge bg-danger bg-opacity-10 text-danger px-3 py-2 rounded-pill"><i class="fas fa-shield-halved me-1"></i>Riesgo</span>
                         <span class="badge bg-info bg-opacity-10 text-info px-3 py-2 rounded-pill"><i class="fas fa-calendar-check me-1"></i>Asistencia</span>
                     </div>
                 </div>
-                <div class="col-12 col-lg-5">
-                    <img src="{{ url_for('static', filename='img/dashboard_banner.jpg') }}"
-                         alt="Representación del Sistema Analítico de Desempeño Estudiantil"
-                         class="system-banner-img">
+                <div class="col-12 col-lg-7 system-intro-media">
+                    <img src="{{ url_for('static', filename='img/estudiante.jpeg') }}"
+                         alt="Estudiante representando el Sistema Analítico de Desempeño Estudiantil"
+                         class="system-intro-img">
                 </div>
             </div>
         </div>
