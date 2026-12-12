@@ -4,45 +4,19 @@
 
 {% block styles %}
 <style>
-    /* Hero del dashboard */
-    .dash-hero {
-        background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 55%, #2563EB 100%);
-        border: none;
-    }
-    .dash-hero::after {
-        content: "";
-        position: absolute;
-        top: -30%;
-        right: -10%;
-        width: 420px;
-        height: 420px;
-        background: radial-gradient(circle, rgba(96, 165, 250, 0.35), transparent 65%);
-        pointer-events: none;
-    }
-    .hero-pill {
-        background: rgba(255, 255, 255, 0.10);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        backdrop-filter: blur(6px);
-        -webkit-backdrop-filter: blur(6px);
-        min-width: 130px;
-    }
-    .hero-img {
-        max-height: 260px;
-        width: auto;
-        object-fit: cover;
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.55);
-        transition: transform 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
-    }
-    .hero-img:hover {
-        transform: translateY(-6px) scale(1.02);
-    }
     .section-eyebrow {
         font-size: 0.72rem;
         letter-spacing: 0.14em;
         text-transform: uppercase;
         font-weight: 700;
         color: var(--text-tertiary);
+    }
+    .system-banner-img {
+        width: 100%;
+        height: 100%;
+        min-height: 240px;
+        object-fit: cover;
+        display: block;
     }
 </style>
 {% endblock %}
@@ -51,37 +25,40 @@
 <div class="row">
     <div class="col-12">
 
-        <!-- ============ HERO ============ -->
-        <div class="card dash-hero shadow-lg mb-5 overflow-hidden rounded-4 position-relative">
-            <div class="row g-0 align-items-center">
-                <div class="col-lg-7 p-4 p-lg-5 text-white position-relative z-index-1">
-                    <span class="badge rounded-pill px-3 py-2 mb-3 fw-semibold" style="background: rgba(255,255,255,0.12);">
-                        <i class="fas fa-satellite-dish me-2 text-info"></i>Panel Analítico Activo
-                    </span>
-                    <h2 class="fw-bold display-6 mb-2" style="font-family: 'Outfit', sans-serif;">Hola, {{ current_user.username }}</h2>
-                    <p class="text-white-50 fs-5 mb-4">Resumen inteligente del desempeño estudiantil del ciclo
-                        <strong class="text-white">{{ semestre_actual if semestre_actual else 'N/A' }}</strong>.</p>
-
-                    <div class="d-flex flex-wrap gap-3">
-                        <div class="hero-pill px-3 py-2 rounded-4">
-                            <span class="d-block small text-white-50">En riesgo</span>
-                            <span class="fw-bold fs-5">{{ estudiantes_riesgo }}
-                                <small class="text-white-50 fw-normal">({{ porcentaje_riesgo }}%)</small></span>
-                        </div>
-                        <div class="hero-pill px-3 py-2 rounded-4">
-                            <span class="d-block small text-white-50">Asistencia</span>
-                            <span class="fw-bold fs-5">{{ asistencia_resumen.porcentaje_presente }}%</span>
-                        </div>
-                        <div class="hero-pill px-3 py-2 rounded-4">
-                            <span class="d-block small text-white-50">Promedio general</span>
-                            <span class="fw-bold fs-5">{{ promedio_general }} <small class="text-white-50 fw-normal">/ 20</small></span>
-                        </div>
+        <!-- ============ ENCABEZADO ============ -->
+        <div class="card bg-primary text-white border-0 shadow-lg mb-5 overflow-hidden position-relative rounded-4" style="background: linear-gradient(135deg, var(--primary-light), var(--primary-color));">
+            <div class="card-body p-5 position-relative z-index-1">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div>
+                        <h2 class="fw-bold mb-2 display-6" style="font-family: 'Outfit', sans-serif;">Hola, {{ current_user.username }}</h2>
+                        <p class="mb-0 text-white-50 fs-5">Resumen analítico de rendimiento estudiantil para este ciclo.</p>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-white bg-opacity-25 text-white border-0 py-2 px-4 rounded-pill shadow-sm d-inline-flex align-items-center fs-6">
+                            <i class="fas fa-calendar-alt me-2 text-info"></i> Semestre: <strong class="ms-2">{{ semestre_actual if semestre_actual else 'N/A' }}</strong>
+                        </span>
                     </div>
                 </div>
-                <div class="col-lg-5 p-4 p-lg-5 text-center position-relative z-index-1">
-                    <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=Flat%20modern%20vector%20illustration%20of%20an%20education%20analytics%20dashboard%20with%20diverse%20students%20and%20a%20teacher%2C%20graduation%20cap%2C%20laptop%20displaying%20rising%20performance%20charts%20and%20risk%20alert%20gauges%2C%20blue%20and%20cyan%20gradient%20color%20palette%2C%20clean%20minimal%20style%2C%20light%20background&image_size=landscape_4_3"
-                         alt="Ilustración representativa del sistema analítico de desempeño estudiantil"
-                         class="img-fluid rounded-4 hero-img">
+            </div>
+        </div>
+
+        <!-- ============ IMAGEN REPRESENTATIVA DEL SISTEMA ============ -->
+        <div class="card border-0 shadow-sm mb-5 overflow-hidden rounded-4">
+            <div class="row g-0 align-items-center">
+                <div class="col-12 col-lg-7 p-4 p-lg-5">
+                    <span class="section-eyebrow d-block mb-2"><i class="fas fa-graduation-cap me-2"></i>SADES</span>
+                    <h4 class="fw-bold mb-3" style="font-family: 'Outfit', sans-serif;">Sistema Analítico de Desempeño Estudiantil</h4>
+                    <p class="text-muted mb-4">Plataforma que integra notas, asistencias y seguimiento de riesgo para acompañar el rendimiento de los estudiantes a lo largo del ciclo académico.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill"><i class="fas fa-chart-line me-1"></i>Analítica</span>
+                        <span class="badge bg-danger bg-opacity-10 text-danger px-3 py-2 rounded-pill"><i class="fas fa-shield-halved me-1"></i>Riesgo</span>
+                        <span class="badge bg-info bg-opacity-10 text-info px-3 py-2 rounded-pill"><i class="fas fa-calendar-check me-1"></i>Asistencia</span>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-5">
+                    <img src="{{ url_for('static', filename='img/dashboard_banner.jpg') }}"
+                         alt="Representación del Sistema Analítico de Desempeño Estudiantil"
+                         class="system-banner-img">
                 </div>
             </div>
         </div>
