@@ -196,6 +196,16 @@ def index():
         'evaluaciones_sin_notas': q_evaluaciones_sin_notas.scalar() or 0,
     }
 
+    porcentaje_cobertura = (
+        round(estudiantes_con_seguimiento * 100 / total_estudiantes, 1)
+        if total_estudiantes else 0
+    )
+    porcentaje_riesgo = (
+        round(estudiantes_riesgo * 100 / estudiantes_con_seguimiento, 1)
+        if estudiantes_con_seguimiento else 0
+    )
+    estudiantes_sin_seguimiento = max(total_estudiantes - estudiantes_con_seguimiento, 0)
+
     return render_template('dashboard/index.html',
                          total_estudiantes=total_estudiantes,
                          total_cursos=total_cursos,
@@ -214,7 +224,8 @@ def index():
                          porcentaje_aprobadas=porcentaje_aprobadas,
                          nota_minima=nota_minima,
                          top_cursos=top_cursos,
-                         cobertura=cobertura)
+                         cobertura=cobertura,
+                         porcentaje_riesgo=porcentaje_riesgo)
 
 @dashboard_bp.route('/estadisticas')
 @login_required
